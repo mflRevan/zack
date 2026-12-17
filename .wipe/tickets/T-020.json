@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "id": "T-020",
+  "uid": "d5d9d8d35be44bcc",
+  "title": "Archive on servers without an Archive folder (Exchange)",
+  "body": "Part of @T-006. Found in @T-012: 'zack move <id> --to archive' on the university account fails with no folder archive. Create an 'Archive' folder on first use (IMAP CREATE, like Thunderbird/Outlook), remember it as the archive role, then move.",
+  "priority": "p2",
+  "labels": [
+    "bug",
+    "sync"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\r\n\r\nMailSource::create_folder (IMAP CREATE). When the archive role has no folder on the server and no all-mail folder exists, zack creates \"Archive\", registers it with the archive role and moves the mail there.\r\n\r\n**Tested**\r\n\r\n- Archived the test mail on the university account: Archive folder created on Exchange, mail moved, folder synced with role archive\r\n\r\n**Not tested**\r\n\r\n- Servers that require a namespace prefix (e.g. INBOX.Archive on some Dovecot setups)",
+      "created": "2026-12-16T22:33:27.925999400Z",
+      "edited": "2026-12-17T13:37:12.559355200Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T21:39:57.519251200Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T22:31:14.775165200Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T22:33:27.925999400Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    },
+    {
+      "ts": "2026-12-17T13:37:12.383113700Z",
+      "actor": "claude",
+      "kind": "edited"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T21:39:57.519251200Z",
+  "updated": "2026-12-17T13:37:12.559355200Z"
+}

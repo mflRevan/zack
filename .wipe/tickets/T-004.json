@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "T-004",
+  "uid": "372b13f20cef4a00",
+  "title": "Epic: Agentic workflows end-to-end",
+  "body": "zack is agent-first but the agent paths (MCP tools, CLI JSON, skill-guided onboarding, draft approval) have not been exercised by a real agent yet. Test, fix, and keep a repeatable scenario suite.",
+  "priority": "p1",
+  "labels": [
+    "epic",
+    "agentic"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:53.500128700Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:11:41.432522700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Epics"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:53.500128700Z",
+  "updated": "2026-12-16T20:11:41.432522700Z"
+}

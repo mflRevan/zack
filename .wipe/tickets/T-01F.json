@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-01F",
+  "uid": "34b9bba34dc64dcf",
+  "title": "Remote search is slow (~6 s across 19 folders)",
+  "body": "Part of @T-006. Found by @T-010: MCP search with remote:true takes ~6.3 s for 2 accounts, because engine.search_remote walks every synced folder (19) one after another, each with its own EXAMINE + SEARCH round trip.\n\nIdeas: search accounts in parallel; skip folders known to be empty; on Gmail search [Gmail]/All Mail once with X-GM-RAW and map hits back to labels/folders (X-GM-LABELS); stop early once `limit` newest hits are found in inbox/sent/archive.",
+  "priority": "p2",
+  "labels": [
+    "improvement",
+    "sync"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nsearch_remote: accounts searched in parallel (one pooled connection each), locally-empty folders skipped, Gmail capability cached per connection. MCP scenario S5: 6.3 s -> 0.5 s; CLI one-shot (includes connecting): 0.6-1.7 s. Gmail All Mail search via X-GM-RAW (one folder instead of all labels) is still an option if needed.\n\n**Tested**\n\n- agent_scenarios.py 14/14 (S5 511 ms); CLI zack search --remote x3\n\n**Not tested**\n\n- Very large folder counts (50+ labels)",
+      "created": "2026-12-16T20:46:28.654036200Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T20:42:26.191661600Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:45:32.546622800Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T20:46:28.654036200Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T20:42:26.191661600Z",
+  "updated": "2026-12-16T20:46:28.654036200Z"
+}

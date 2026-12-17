@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "T-015",
+  "uid": "2166fbce7de04c60",
+  "title": "Release pipeline: embedded web UI, crates.io, npm, binaries",
+  "body": "Part of @T-007.\r\n\r\nCI builds web/dist before cargo; `cargo install --git` and published crates include the UI; npm wrapper package with prebuilt binaries for win/mac/linux.",
+  "priority": "p2",
+  "labels": [
+    "distribution"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:57.435601900Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:57.435601900Z",
+  "updated": "2026-12-16T18:32:57.435601900Z"
+}

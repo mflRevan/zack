@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "id": "T-01D",
+  "uid": "dee847dbb6ea4d1e",
+  "title": "theme preview broken for two themes",
+  "labels": [
+    "bug"
+  ],
+  "attachments": [
+    {
+      "name": "image.png",
+      "path": ".wipe/media/b30d5d1f-image.png",
+      "source": "media",
+      "size": 224903,
+      "mime": "image/png"
+    },
+    {
+      "name": "file-5f8b266a51cc8d027d2a19c8e68c7e90.png",
+      "path": ".wipe/media/684497a2-file-5f8b266a51cc8d027d2a19c8e68c7e90.png",
+      "source": "media",
+      "size": 249721,
+      "mime": "image/png"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nThe two broken previews were Ink & Paper and Swiss: their flat override reset the button but not the lit icon rule, so the pencil was a faint tint on a white key. Icons in flat looks now take the button ink with no glow (looks.css). Same fix applies to the real Compose button in those looks.\n\n**Tested**\n\n- Gallery previews of Ink & Paper and Swiss zoomed in Chrome (dark): black pencil on white key; the other 13 previews unchanged\n\n**Not tested**\n\n- Light mode for those two looks",
+      "created": "2026-12-16T20:40:33.707425700Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T20:37:55.998779300Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:37:56.054857500Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "attached",
+      "detail": "image.png"
+    },
+    {
+      "ts": "2026-12-16T20:37:56.160842900Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "attached",
+      "detail": "file-5f8b266a51cc8d027d2a19c8e68c7e90.png"
+    },
+    {
+      "ts": "2026-12-16T20:39:56.249863500Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T20:40:33.707425700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T20:37:55.998779300Z",
+  "updated": "2026-12-16T20:40:33.707425700Z"
+}

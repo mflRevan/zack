@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "id": "T-017",
+  "uid": "fc221b1990794f74",
+  "title": "Compose: attach files from disk, autosave drafts",
+  "body": "Part of @T-008.\r\n\r\nDrag-and-drop/file picker attachments in the web composer; drafts autosave to the Outbox.",
+  "priority": "p2",
+  "labels": [
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nRich compose (04934c3).\n\n- Body is the zon/ui markdown editor (toolbar at the bottom); mail goes out as multipart/alternative (plain markdown text + rendered HTML)\n- Attachments: paperclip or drop/paste, uploaded to zack (25 MB each), included on send; forwarded/kept attachments listed\n- Per-account markdown signature in Settings > Accounts, inserted below \"-- \" and swapped when the sender changes\n- Drafts autosave 1.2 s after typing stops (\"Saving…\" / \"Saved\"); Outbox > Edit reopens a draft in a window\n- CLI: `zack draft new --attach FILE` (repeatable); skill updated\n\n**Tested**\n\n- Engine tests: html_alternative_with_attachment, uploads_roundtrip_and_drafts_update; markdown body round-trips through autosave and Outbox (Hello **bold** world)\n\n**Not tested**\n\n- Sending a real mail with an attachment and signature from the UI (no mail sent in this pass); paste/drop of files",
+      "created": "2026-12-16T22:45:52.525129700Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:57.987787400Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T22:33:48.764345100Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T22:45:52.525129700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:57.987787400Z",
+  "updated": "2026-12-16T22:45:52.525129700Z"
+}

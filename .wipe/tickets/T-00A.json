@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "id": "T-00A",
+  "uid": "c6ffd42111124fea",
+  "title": "Account management in the web UI (add, verify, re-login, remove, policy)",
+  "body": "Part of @T-002.\r\n\r\nAccounts section: list accounts with status; add an account through the same guided flow as `zack setup` (email → provider detection → steps and setup link → password → verify → first sync); re-enter a password; remove; toggle agent read/modify/send. Needs API endpoints; passwords go straight to the OS keychain and are never returned.",
+  "priority": "p1",
+  "labels": [
+    "feature",
+    "onboarding",
+    "security"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nAccounts section: list with server, indexed/unread counts and last sync; Sync now; Change password (verified before saving); Remove (confirm dialog; deletes local data + keychain secret, never server mail). Add flow: address -> provider detected (or chosen / custom servers) -> provider steps + setup link -> password -> verified against IMAP and SMTP before anything is stored -> background first sync. API: POST/DELETE /api/accounts, /password, /policy, /sync, /providers, PUT /cache. Account building moved into the engine (shared with CLI). Commit 17f4c1e.\n\n**Tested**\n\n- Add flow up to the password step with a GMX address (detection, steps, field labels); listing of both real accounts; agent policy switches render\n\n**Not tested**\n\n- A full add with a real password from the browser; wrong-password error path (not run: it would send a real login attempt for someone else's address); remove on a real account",
+      "created": "2026-12-16T18:42:11.103114600Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:54.784350300Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T18:34:31.849538500Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T18:42:11.103114600Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:54.784350300Z",
+  "updated": "2026-12-16T18:42:11.103114600Z"
+}

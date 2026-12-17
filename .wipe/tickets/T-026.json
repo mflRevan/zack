@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-026",
+  "uid": "462433dc1cb84f27",
+  "title": "Tags: local labels agents and people put on messages",
+  "body": "Part of @T-004.\n\nAgents triage by putting labels on mail (needs-reply, receipt, newsletter, ...), like Superhuman's Auto Labels / Shortwave AI labels, but applied by your own agent.\n\n- [ ] Local tags on messages (store), add/remove/list via engine, CLI (`zack tag`), MCP and API\n- [ ] Lists and search filter by tag (`tag:receipt`); tags show as chips in the list and reader\n- [ ] Sidebar lists tags with counts; clicking one filters\n- [ ] Agent tagging needs the modify permission and is logged (activity log)",
+  "priority": "p1",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nDone in f6e5d6b: conversation tags (store/engine/CLI `zack tag`/MCP tag_messages, list_tags; API), list/search filter `tag`, chips in rows, Tags group in the sidebar with counts, tags editor in the reader. Agent tagging needs Modify and is logged with undo.\n\n**Tested**\n\n- Store tests; CLI as agent on a real conversation; cross-process: tagged via CLI, appeared in the open web UI (sidebar + row) without reload; undo from Settings; MCP S11 round trip\n\n**Not tested**\n\n- Bulk tagging from the list (multi-select)",
+      "created": "2026-12-17T01:20:13.716795700Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T00:51:15.941073400Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T01:20:13.161898600Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-17T01:20:13.716795700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T00:51:15.941073400Z",
+  "updated": "2026-12-17T01:20:13.716795700Z"
+}

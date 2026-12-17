@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "daemon": {
+    "port": 6737,
+    "expose": "lan",
+    "autoserve": true,
+    "idle_timeout_secs": 900
+  },
+  "max_attachment_mb": 50,
+  "default_author": "aiman",
+  "autocommit": false,
+  "review_list": "review"
+}

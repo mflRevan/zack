@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "id": "T-01E",
+  "uid": "c7e04a58ebc44ed5",
+  "title": "display locally chosen and persistent nicknames for accounts, and allow changing the color/accent",
+  "labels": [
+    "feature",
+    "improvement"
+  ],
+  "attachments": [
+    {
+      "name": "accounts-same-name.png",
+      "path": ".wipe/media/4be96ecd-accounts-same-name.png",
+      "source": "media",
+      "size": 2715,
+      "mime": "image/png"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\r\n\r\nNickname (\"Shown as\") and accent per account, persisted in zack config (local only, never sent). Settings > Accounts: text field (saves on blur/Enter) + six tone swatches; CLI `zack account label <id> [name] --tone <t>`; API PUT /api/accounts/{id}/appearance (tone validated). Default label is now the email address, so two accounts with the same sender name are distinguishable (your screenshot case). Agents see the label via list_accounts; the skill tells them to use it. Commit after 9590f91.\r\n\r\n**Tested**\r\n\r\n- Set a nickname and the orange tone on the university account via API and saw sidebar + settings update in Chrome; invalid tone rejected; then cleared back to your original (no label/tone)\r\n\r\n**Not tested**\r\n\r\n- Changing them through the UI swatches/field by click (only via API + visual); agent use of labels in a real session",
+      "created": "2026-12-16T20:45:13.149096700Z",
+      "edited": "2026-12-17T13:37:12.213324200Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T20:40:50.219190500Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:40:50.278077300Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "attached",
+      "detail": "image.png"
+    },
+    {
+      "ts": "2026-12-16T20:42:36.248448500Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T20:45:13.149096700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    },
+    {
+      "ts": "2026-12-17T13:36:22.700899700Z",
+      "actor": "claude",
+      "kind": "detached",
+      "detail": "image.png"
+    },
+    {
+      "ts": "2026-12-17T13:36:23.097462400Z",
+      "actor": "claude",
+      "kind": "attached",
+      "detail": "accounts-same-name.png"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T20:40:50.219190500Z",
+  "updated": "2026-12-17T13:37:12.213324200Z"
+}

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-02D",
+  "uid": "3b7708156c094e75",
+  "title": "Wait for new mail (agent event loop)",
+  "body": "Part of @T-004.\n\nAgents that triage continuously need to wake on new mail instead of polling.\n\n- [ ] CLI `zack watch`: prints one JSON line per new message (uses IDLE when available)\n- [ ] MCP wait_for_mail(timeout) returns new messages since a cursor",
+  "priority": "p2",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nDone in f6e5d6b: MCP wait_for_mail(cursor, timeout) and `zack watch [--json] [--timeout]` (IDLE on the inbox, then sync, new messages since the cursor).\n\n**Tested**\n\n- watch with a 4 s timeout exits cleanly; MCP S13 wait_for_mail 2 s\n\n**Not tested**\n\n- Arrival of real new mail during a watch (needs a new message)",
+      "created": "2026-12-17T01:20:18.637727200Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T00:51:18.868057800Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T01:20:18.240776100Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-17T01:20:18.637727200Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T00:51:18.868057800Z",
+  "updated": "2026-12-17T01:20:18.637727200Z"
+}

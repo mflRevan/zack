@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "id": "T-025",
+  "uid": "867d17e17c7b4abe",
+  "title": "Simple/Clean Markdown editor and better layout for composing an email",
+  "body": "support all the stuff gmail also supports, including markdown editing, attachments, signatures (saved/pooled to zack locally) and all the other applicable stuff\n\nand adjust the layout, by default it should not be a full screen popup, but appear bottom right as a movable/resizable window, like in gmail but cooler, allow opening multiple windows (max of 3) that stay open as you navigate around, expand/collapse to/from full screen popup is still possible individually\n\nand adjust the controls for cc/bcc and additional infos, it currently feels very stiff",
+  "labels": [
+    "feature",
+    "improvement"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nCompose is now a window, not a full-screen popup (04934c3).\n\n- Opens docked bottom-right; up to 3 windows side by side (a 4th shows a toast; an already-open draft is focused instead of duplicated)\n- Minimise to a title bar, full screen (with backdrop, Esc to leave), drag the title bar to float it, resize from the top-left corner while docked\n- From select (multiple accounts), To with inline Cc/Bcc toggles, Subject\n- Ctrl+Enter sends, with a 5 s undo; closing keeps the draft in the Outbox; the trash icon discards it\n\n**Tested**\n\n- Chrome on the real accounts: open via c and button, two windows side by side, minimise/restore, full screen, To chips, subject, body, autosave to Outbox, Outbox Edit reopens the draft, delete draft; first-open editor crash fixed and rechecked right after page load and after idle prefetch\n\n**Not tested**\n\n- Dragging and corner resize by mouse (code path only); three-window limit toast",
+      "created": "2026-12-16T22:45:51.598615Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T22:11:01.528515400Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T22:12:40.125496100Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "renamed",
+      "detail": "Simple/Clean Markdown editor and better layout for composing an email"
+    },
+    {
+      "ts": "2026-12-16T22:26:34.225376400Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "edited"
+    },
+    {
+      "ts": "2026-12-16T22:26:43.535595300Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "label-added",
+      "detail": "feature"
+    },
+    {
+      "ts": "2026-12-16T22:26:56.684490300Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "label-added",
+      "detail": "improvement"
+    },
+    {
+      "ts": "2026-12-16T22:27:27.100476800Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "edited"
+    },
+    {
+      "ts": "2026-12-16T22:33:48.344948800Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T22:45:51.598615Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T22:11:01.528515400Z",
+  "updated": "2026-12-16T22:45:51.598615Z"
+}

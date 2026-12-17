@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "id": "T-02E",
+  "uid": "ed4b9a4d9918481e",
+  "title": "zack hit an error: Cannot read properties of undefined (reading 'map')",
+  "body": "\"zack hit an error: Cannot read properties of undefined (reading 'map')\n\nTry again Reload\"\n\nwhen trying to open a mail, the one with the failed git run",
+  "labels": [
+    "bug"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nFixed (commit after fda007d). Cause: since the follow-up views landed, the sidebar's \"Needs reply\" count was cached under the same key as the paged message lists, as a plain array. Opening an unread mail marks it read, which patches every cached list in place; the count has no pages, so `.map` hit undefined and the error boundary caught it. Only unread mail triggered it, which is why the CI notification did. The count now has its own key (refreshed together with the lists) and the patcher ignores anything that isn't a paged list.\n\n**Tested**\n\n- Reproduced on the unread 'Run failed: ci - main (f6e5d6b)' mail (TypeError in setQueriesData from flag); after the fix the same mail opens, is marked read, no console errors\n\n**Not tested**\n\n- -",
+      "created": "2026-12-17T02:49:57.073482500Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T02:18:21.014518Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T02:49:56.675351400Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-17T02:49:57.073482500Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T02:18:21.014518Z",
+  "updated": "2026-12-17T02:49:57.073482500Z"
+}

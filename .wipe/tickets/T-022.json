@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-022",
+  "uid": "2c1c8258ea0c4489",
+  "title": "Gmail: archived mail disappears from zack (All Mail is not synced)",
+  "body": "Part of @T-006. Found in @T-012: archiving on Gmail moves mail to All Mail, which zack excludes to avoid duplicates, so archived Gmail mail vanishes and the Archive view is empty for Gmail. Options: sync All Mail windowed and dedupe by X-GM-MSGID; or map Gmail's Archive view to 'All Mail minus Inbox' via X-GM-RAW 'in:archive' on demand.",
+  "priority": "p2",
+  "labels": [
+    "bug",
+    "sync"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nAll Mail is now synced (windowed, 2000 newest; older on demand). A row in an all-mail folder whose Message-ID also exists in another folder of the account is hidden in lists, search, conversation views and thread counts; the remainder is the archive, and the \"archive\" role resolves to All Mail when there is no Archive folder. Existing configs with the old default exclude list migrate on start.\n\n**Tested**\n\n- Real Gmail: All Mail synced 2000 in 16 s; the archived test reply appears under Archive; search shows one copy of the sent test mail; store unit test\n\n**Not tested**\n\n- Archived mail older than the window shows up only after scrolling (on-demand history) or server search",
+      "created": "2026-12-16T22:33:28.335853500Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T21:39:58.337036900Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T22:31:15.245715Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T22:33:28.335853500Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T21:39:58.337036900Z",
+  "updated": "2026-12-16T22:33:28.335853500Z"
+}

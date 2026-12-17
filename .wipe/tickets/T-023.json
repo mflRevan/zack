@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "id": "T-023",
+  "uid": "a3c1184fed244b96",
+  "title": "Microsoft sign-in (OAuth) for Outlook.com / M365 over IMAP+SMTP",
+  "body": "Part of @T-005. Browser sign-in (OAuth 2, PKCE, loopback redirect) for Outlook.com / Hotmail / Microsoft 365 over IMAP (outlook.office365.com:993) and SMTP (smtp.office365.com:587) with XOAUTH2. Needs an Entra app registration (public client, redirect http://localhost). Separate from @T-014 (Graph connector), which is only needed for tenants that disable IMAP.",
+  "priority": "p2",
+  "labels": [
+    "feature",
+    "security",
+    "onboarding"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nMicrosoft preset now supported via OAuth over IMAP (outlook.office365.com:993) and SMTP (smtp.office365.com:587, STARTTLS) with XOAUTH2; redirect http://localhost per the Entra portal; setup steps in Settings > Sign-in / `zack oauth setup microsoft`. Shares all code with @T-013.\n\n**Tested**\n\n- Shared OAuth tests; start without an app gives a clear config error\n\n**Not tested**\n\n- A real Microsoft sign-in: needs an Entra app registration and a Microsoft account",
+      "created": "2026-12-16T21:52:55.589929800Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T21:40:07.727131800Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T21:52:55.589929800Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T21:40:07.727131800Z",
+  "updated": "2026-12-16T21:52:55.589929800Z"
+}

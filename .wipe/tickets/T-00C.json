@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-00C",
+  "uid": "bdd9ae6df9994b38",
+  "title": "Make Platinum the default style",
+  "body": "Part of @T-003.\r\n\r\nKeep all 15 styles selectable; Platinum is the default for new users (and for this install unless changed).",
+  "priority": "p1",
+  "labels": [
+    "improvement",
+    "ui"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nPlatinum is now DEFAULT_LOOK (looks.ts) and the pre-paint fallback in index.html; all 15 styles remain in Settings > Appearance. Commit 17f4c1e.\n\n**Tested**\n\n- Fresh localStorage opens in Platinum (seen in Chrome on :7333)\n\n**Not tested**\n\n- A brand-new browser profile on another machine",
+      "created": "2026-12-16T18:42:09.717671600Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:55.247192100Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T18:34:30.608795100Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T18:42:09.717671600Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:55.247192100Z",
+  "updated": "2026-12-16T20:54:46.793412200Z"
+}

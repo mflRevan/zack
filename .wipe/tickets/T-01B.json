@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "id": "T-01B",
+  "uid": "078a143ef1cf4527",
+  "title": "Backlight/gradient corner bug",
+  "body": "Lighting of the sidemenu is cut off inside, doesnt fit / Look weird",
+  "labels": [
+    "bug"
+  ],
+  "attachments": [
+    {
+      "name": "settings-glow-cut.png",
+      "path": ".wipe/media/7106df7c-settings-glow-cut.png",
+      "source": "media",
+      "size": 99548,
+      "mime": "image/png"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nThe ambient sidebar light (looks.css) targeted every nav[data-slot=sidebar], including the standalone section list in Settings, where the radial gradient was clipped to the list box. It now only applies to the app shell sidebar ([data-side]); style previews opt in explicitly. Commit in main after 0cf9ab9.\n\n**Tested**\n\n- Settings sidebar in Chrome (dark, Platinum): current row clean, no clipped light; main sidebar light unchanged\n\n**Not tested**\n\n- Every style in light mode",
+      "created": "2026-12-16T20:39:46.090773200Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T20:28:13.482972600Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:28:13.542176200Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "attached",
+      "detail": "file-b875eef1162401fe38aa1a59c59bdc1b.png"
+    },
+    {
+      "ts": "2026-12-16T20:37:35.550339200Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T20:39:46.090773200Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    },
+    {
+      "ts": "2026-12-17T13:36:23.539061Z",
+      "actor": "claude",
+      "kind": "detached",
+      "detail": "file-b875eef1162401fe38aa1a59c59bdc1b.png"
+    },
+    {
+      "ts": "2026-12-17T13:36:23.937494100Z",
+      "actor": "claude",
+      "kind": "attached",
+      "detail": "settings-glow-cut.png"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T20:28:13.482972600Z",
+  "updated": "2026-12-17T13:36:23.937494100Z"
+}

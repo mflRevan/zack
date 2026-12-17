@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "id": "T-012",
+  "uid": "2a3bd89b730b432f",
+  "title": "Connect and verify a university Exchange account\r",
+  "body": "Part of @T-006.\r\r\n\r\r\nPreset exists (the institution's IMAP 993 / SMTP 587). Needs the user to enter the password via `zack setup` or the new web flow; then check folders, flags, IDLE push, sending and moves on Exchange.",
+  "priority": "p2",
+  "labels": [
+    "onboarding",
+    "sync"
+  ],
+  "assignees": [
+    "122385418+mflRevan@users.noreply.github.com"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "The account was connected (by Aiman, via zack setup) and syncs: 1,844 messages indexed, 1,017 unread, visible in the unified inbox. Still to verify on Exchange: IDLE push, sending, moves/archive.",
+      "created": "2026-12-16T18:42:11.939056300Z"
+    },
+    {
+      "id": "c-2",
+      "author": "claude",
+      "body": "**Submitted for review**\r\n\r\nVerified on Exchange with real mail between the two accounts (a test token):\r\n- Gmail -> university send (0.8 s), arrived in university INBOX (university filter prefixes the subject with ***Extern***).\r\n- Reply from the university account (draft with reply_to_id, SMTP STARTTLS 587) -> Gmail INBOX; zack saved the copy to \"Sent Items\" on Exchange; Gmail side shows original + reply as one conversation.\r\n- Both arrived without a manual sync while the web UI was open (IMAP IDLE push). End-to-end 60-75 s, dominated by delivery between the providers.\r\n- Moves: trash on Exchange -> \"Deleted Items\" OK; archive on Gmail -> All Mail OK; archive on Exchange fails cleanly (no Archive folder exists) -> follow-up ticket.\r\nTest messages left in university Deleted Items/Sent Items and Gmail Sent/All Mail.\r\n\r\n**Tested**\r\n\r\n- Send both directions, reply threading, Sent copy on Exchange, IDLE arrival, trash move on Exchange, archive on Gmail\r\n\r\n**Not tested**\r\n\r\n- Push latency in isolation (can't separate from delivery delay); attachments over Exchange SMTP",
+      "created": "2026-12-16T21:39:57.002581600Z",
+      "edited": "2026-12-17T13:37:11.859362300Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:56.648871400Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T18:33:04.813235100Z",
+      "actor": "claude",
+      "kind": "assigned",
+      "detail": "122385418+mflRevan@users.noreply.github.com"
+    },
+    {
+      "ts": "2026-12-16T21:36:46.314852500Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T21:39:57.002581600Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    },
+    {
+      "ts": "2026-12-17T13:37:01.820326100Z",
+      "actor": "claude",
+      "kind": "renamed",
+      "detail": "Connect and verify a university Exchange account\r"
+    },
+    {
+      "ts": "2026-12-17T13:37:11.690070900Z",
+      "actor": "claude",
+      "kind": "edited"
+    }
+  ],
+  "next_comment": 3,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:56.648871400Z",
+  "updated": "2026-12-17T13:37:11.859362300Z"
+}

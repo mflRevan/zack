@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "T-011",
+  "uid": "66db7100748a447d",
+  "title": "Skill-guided onboarding walkthrough for a new user",
+  "body": "Part of @T-004.\r\n\r\nAn agent with only the zack skill helps a person connect an unknown provider: picks the right steps, opens the setup page if allowed, never handles the password.",
+  "priority": "p2",
+  "labels": [
+    "agentic",
+    "onboarding"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:56.433190800Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:56.433190800Z",
+  "updated": "2026-12-16T18:32:56.433190800Z"
+}

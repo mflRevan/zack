@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "id": "T-01C",
+  "uid": "f27800d5d2f243bf",
+  "title": "sidebar collapse is broken",
+  "body": "collapsing the sidebar destroys the layout underneath, either disappear or transform, or fix alignment properly",
+  "labels": [
+    "bug"
+  ],
+  "attachments": [
+    {
+      "name": "sidebar-collapsed-gear.png",
+      "path": ".wipe/media/783fd0d3-sidebar-collapsed-gear.png",
+      "source": "media",
+      "size": 2455,
+      "mime": "image/png"
+    },
+    {
+      "name": "sidebar-collapsed-logo.png",
+      "path": ".wipe/media/31fbbeec-sidebar-collapsed-logo.png",
+      "source": "media",
+      "size": 3151,
+      "mime": "image/png"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nCollapsed icon rail: the wordmark is replaced by the Z mark (centred like the row icons); the footer hides the account/style text and centres the settings button. Inset/floating sidebars keep the page aligned. The new logo (redrawn from assets/logo.png as SVG strokes) is in the header.\n\n**Tested**\n\n- Ctrl+B collapse/expand in Chrome (Platinum, inset sidebar): rail aligned, Z centred, gear centred, page fills the space\n\n**Not tested**\n\n- Floating-sidebar styles (Obsidian, Platinum variants), phone width sheet",
+      "created": "2026-12-16T20:39:46.489926100Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T20:33:38.215650Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:33:38.274053600Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "attached",
+      "detail": "image.png"
+    },
+    {
+      "ts": "2026-12-16T20:33:38.389539200Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "attached",
+      "detail": "dyn-4bacc85793d2973b80de43d3c0e29717.png"
+    },
+    {
+      "ts": "2026-12-16T20:37:35.969964100Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T20:39:46.489926100Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    },
+    {
+      "ts": "2026-12-17T13:36:20.115348200Z",
+      "actor": "claude",
+      "kind": "detached",
+      "detail": "image.png"
+    },
+    {
+      "ts": "2026-12-17T13:36:21.417528300Z",
+      "actor": "claude",
+      "kind": "detached",
+      "detail": "dyn-4bacc85793d2973b80de43d3c0e29717.png"
+    },
+    {
+      "ts": "2026-12-17T13:36:21.803758500Z",
+      "actor": "claude",
+      "kind": "attached",
+      "detail": "sidebar-collapsed-gear.png"
+    },
+    {
+      "ts": "2026-12-17T13:36:22.241170600Z",
+      "actor": "claude",
+      "kind": "attached",
+      "detail": "sidebar-collapsed-logo.png"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T20:33:38.215650Z",
+  "updated": "2026-12-17T13:36:22.241170600Z"
+}

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "id": "T-028",
+  "uid": "06f2a51fbceb43f6",
+  "title": "Follow-ups: needs-reply and waiting-on-others views",
+  "body": "Part of @T-004.\n\nReply Zero / Auto Reminders: what you owe a reply, and what you sent that got no answer.\n\n- [ ] Engine computes: needs reply (last message from someone else, to you, not a list/bulk, not answered) and waiting (last message from you, older than N days, no reply)\n- [ ] Views in the sidebar (Needs reply, Waiting) with age\n- [ ] CLI `zack followups` and MCP list_followups; agents can mark an item done (dismiss)",
+  "priority": "p1",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\r\n\r\nDone in f6e5d6b: Needs reply is precise (unanswered last message from someone you've written to, or in a thread you're in, not bulk/machine; plus anything tagged needs-reply) and Waiting (your last message older than N days, or a reminder). Sidebar Follow up group with count, Handled action (D), `zack followups [--waiting]`, `zack done`, MCP list_followups/mark_followup_done. List headers are backfilled for recent mail on sync (BODY.PEEK[HEADER], 300/folder/sync).\r\n\r\n**Tested**\r\n\r\n- Real mail: 3 genuine conversations (two university threads, one other) after tightening from 50 noisy ones; store tests for both routes in and for done\r\n\r\n**Not tested**\r\n\r\n- Waiting on real mail (0 items in the last 30 days); first-contact human mail depends on the agent tagging needs-reply",
+      "created": "2026-12-17T01:20:15.399981Z",
+      "edited": "2026-12-17T13:37:12.904125Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T00:51:16.784970700Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T01:20:14.976968300Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-17T01:20:15.399981Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T00:51:16.784970700Z",
+  "updated": "2026-12-17T13:37:12.904125Z"
+}

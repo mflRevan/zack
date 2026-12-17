@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-009",
+  "uid": "3c29915c553d436d",
+  "title": "Settings window with section sidebar; move light/dark switch into it",
+  "body": "Part of @T-002.\r\n\r\nReplace the appearance-only dialog with a settings window: a sidebar of sections (Appearance, Accounts, Agents, Storage, Keyboard, About) and a content pane. The light/dark toggle leaves the top bar and lives in Appearance.",
+  "priority": "p1",
+  "labels": [
+    "feature",
+    "ui"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nSettings is a window with a section sidebar (Appearance, Accounts, Agents, Storage, Keyboard, About); new sections are one entry + one component in web/src/settings/. Theme toggle moved from the top bar into Appearance. Opens via gear, ',' shortcut, palette entries (Settings, Add an account, Agent permissions), and automatically at Accounts on first run. Phones get a chip row instead of the sidebar. Commit 17f4c1e.\n\n**Tested**\n\n- All six sections rendered and clicked through in Chrome (dark, Platinum)\n\n**Not tested**\n\n- Mobile width layout; light mode pass",
+      "created": "2026-12-16T18:42:10.691847800Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:54.536357400Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T18:34:31.438197100Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T18:42:10.691847800Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:54.536357400Z",
+  "updated": "2026-12-16T18:42:10.691847800Z"
+}

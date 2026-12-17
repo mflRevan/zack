@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "id": "T-005",
+  "uid": "7af98adf5f5f46dc",
+  "title": "Epic: Browser sign-in (OAuth) & providers",
+  "body": "Browser sign-in instead of app passwords: OAuth 2 with PKCE over a loopback redirect, tokens in the keychain with refresh, XOAUTH2 for IMAP/SMTP. Google needs the user's own Cloud project (or a verified Eigenpair app); Microsoft 365 needs an Entra app and a Graph connector.",
+  "priority": "p2",
+  "labels": [
+    "epic",
+    "onboarding",
+    "security"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:53.718979600Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:11:41.844490Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Epics"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:53.718979600Z",
+  "updated": "2026-12-16T20:11:41.844490Z"
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "T-01A",
+  "uid": "1ee40c4b10a54f99",
+  "title": "Upstream: licht-icons react.js should annotate icon factories /*#__PURE__*/",
+  "body": "Part of @T-003. Without it bundlers keep all icons (zack works around it with a Vite plugin in web/vite.config.ts). Report to the licht-icons author.",
+  "priority": "p3",
+  "labels": [
+    "improvement"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:42:12.751645600Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:42:12.751645600Z",
+  "updated": "2026-12-16T18:42:12.751645600Z"
+}

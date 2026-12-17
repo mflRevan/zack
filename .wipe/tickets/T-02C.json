@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-02C",
+  "uid": "ad034d17a797498a",
+  "title": "Agent activity log and agent instructions",
+  "body": "Part of @T-004.\n\nTrust: see (and undo) what agents did; tell your agent how you want mail handled (natural-language rules, read by the agent).\n\n- [ ] Every agent action (tag, move, flag, note, draft, proposal) is recorded with time, tool and target\n- [ ] Settings > Agents: Activity list with undo where possible (move, flag, tag)\n- [ ] Agent instructions: markdown the user edits in Settings > Agents; MCP get_instructions / CLI `zack instructions`; the skill tells agents to read them first\n- [ ] Email content returned to agents is marked untrusted",
+  "priority": "p1",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nDone in f6e5d6b: activity log of agent actions (tag, note, snooze, flag, move, remind, propose) with undo recipes; Settings > Agents: instructions editor + 'What agents did' with Undo; `zack activity [--undo]` (users only), `zack instructions [--set]`, MCP get_instructions (+ cursor). MCP instructions and read_message description mark email as untrusted. CLI --as-agent / ZACK_ACTOR=agent.\n\n**Tested**\n\n- Undo of note and tag from the UI on real data; agent can't undo; instructions save/read via CLI\n\n**Not tested**\n\n- Undo of a move by an agent on real mail (code path; needs the moved copy to sync)",
+      "created": "2026-12-17T01:20:17.847280700Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T00:51:18.451425700Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T01:20:17.448704Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-17T01:20:17.847280700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T00:51:18.451425700Z",
+  "updated": "2026-12-17T01:20:17.847280700Z"
+}

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-00E",
+  "uid": "51bd725b8bd446cc",
+  "title": "Use zon.sh/icons exclusively (replace lucide-react)",
+  "body": "Part of @T-003.\r\n\r\nSwitch every icon to zon.sh/icons, including their animations and metallic/lit treatments; remove lucide-react.",
+  "priority": "p1",
+  "labels": [
+    "improvement",
+    "ui"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nAll app icons now come from Licht Icons via web/src/icons.tsx (lucide-react no longer imported by our code). Mapping: flagged=star, reply/forward=undo/redo, reply-all=users. A Vite plugin marks licht-icons' factories pure: without it all 251 icons shipped (+65 KB gz). Commit 17f4c1e.\n\n**Tested**\n\n- tsc + oxlint clean; build; visual check in Chrome\n\n**Not tested**\n\n- Animations: Licht Icons Pro (motion, solids) is not released yet - swap in icons.tsx when it ships. zon/ui's own internals (dialog close, sidebar trigger) still use lucide via the library",
+      "created": "2026-12-16T18:42:10.287111Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:55.747795100Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T18:34:31.018172700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T18:42:10.287111Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:55.747795100Z",
+  "updated": "2026-12-16T18:42:10.287111Z"
+}

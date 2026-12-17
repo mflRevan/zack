@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "id": "T-002",
+  "uid": "c8b21d799d954366",
+  "title": "Epic: Settings & account management",
+  "body": "A real settings window in the web app (its own sidebar of sections) that grows with the product, and everything needed to manage accounts without the terminal: add, verify, re-authenticate, remove, agent policy, storage.",
+  "priority": "p1",
+  "labels": [
+    "epic",
+    "ui",
+    "onboarding"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:53.034881800Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:11:40.608404400Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Epics"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:53.034881800Z",
+  "updated": "2026-12-16T20:11:40.608404400Z"
+}

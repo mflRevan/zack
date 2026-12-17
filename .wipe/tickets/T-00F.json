@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-00F",
+  "uid": "e177f56c10d2480e",
+  "title": "Non-default styles flash the default colours for one frame on reload",
+  "body": "Part of @T-003.\r\n\r\nLayout and glow apply before first paint, but a non-default style's zon preset/design arrives a frame late. Needs the preset/design CSS in index.html per style (or an inline style tag written before paint).",
+  "priority": "p3",
+  "labels": [
+    "bug",
+    "ui"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nFixed in the commit after 04934c3: look.tsx caches `{id, design, preset css}` in localStorage (`zack-look-boot`); a boot script at the top of `<body>` (after the bundle's stylesheet, so it wins the cascade) sets data-look, data-design, the preset stylesheet and `.dark` (zon-theme: light/dark/system) before first paint. The boot stylesheet is removed once zon's ThemeProvider has inserted its own, so switching looks never leaves stale variables.\n\n**Tested**\n\n- Loaded index.html without the app bundle in a same-origin frame: data-look, .dark, --background and --primary equal the running app's (titanium, system→dark); boot style removed after app start\n\n**Not tested**\n\n- Visual check on a slow machine/throttled network; a look with a custom design (chrome/gunmetal) on reload",
+      "created": "2026-12-16T22:53:24.025988200Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:55.985671600Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T22:53:21.718689600Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T22:53:24.025988200Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:55.985671600Z",
+  "updated": "2026-12-16T22:53:24.025988200Z"
+}

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "T-007",
+  "uid": "902d029bca794aa9",
+  "title": "Epic: Distribution & hosting",
+  "body": "Ship zack on Windows, macOS and Linux via crates.io, npm and release binaries, with the web UI embedded; make remote access (Tailscale, reverse proxy) easy for agents to set up.",
+  "priority": "p2",
+  "labels": [
+    "epic",
+    "distribution"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:54.124341700Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:11:42.655681400Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Epics"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:54.124341700Z",
+  "updated": "2026-12-16T20:11:42.655681400Z"
+}

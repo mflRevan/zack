@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "id": "T-00D",
+  "uid": "745baa5688044119",
+  "title": "Self-lit material: light from inside controls, with depth",
+  "body": "Part of @T-003.\r\n\r\nThe glow should not sit behind buttons but inside them: dark glossy surface, an inner light pooling at the bottom edge, a thin lit rim, a soft top highlight and a lit icon (see attached reference). Apply to primary and key icon buttons; each style tints it with its tone; idle costs nothing.",
+  "priority": "medium",
+  "labels": [
+    "feature",
+    "ui"
+  ],
+  "attachments": [
+    {
+      "name": "2.png",
+      "path": ".wipe/media/55e0cba2-2.png",
+      "source": "media",
+      "size": 52764,
+      "mime": "image/png"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nlit / lit-ghost material in looks.css: glossy dark body, light pooling inside along the bottom edge, lit rim, top reflection, glowing icon; tone derived from each style's hue with a minimum chroma so even near-grey styles light up (Platinum -> cool blue). Off in Paper and Swiss. Static at rest; hover brightens, press dims. Applied to Compose, Add account, Connect, refresh and Sync buttons, and the style previews. The old behind-the-button backlight was removed. Reference image attached. Commit 17f4c1e.\n\n**Tested**\n\n- Compose and refresh button zoomed in Chrome (dark, Platinum)\n\n**Not tested**\n\n- Light mode, every style, more controls (Send in compose, Approve in Outbox)",
+      "created": "2026-12-16T18:42:11.509397100Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:55.488672800Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T18:33:03.758134900Z",
+      "actor": "claude",
+      "kind": "attached",
+      "detail": "2.png"
+    },
+    {
+      "ts": "2026-12-16T18:34:32.272339300Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T18:42:11.509397100Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    },
+    {
+      "ts": "2026-12-16T18:53:33.848692800Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "priority",
+      "detail": "medium"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:55.488672800Z",
+  "updated": "2026-12-16T18:54:48.500737100Z"
+}

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-029",
+  "uid": "cab5998caa40455b",
+  "title": "Snooze and remind me",
+  "body": "Part of @T-004.\n\n- [ ] Snooze a thread until a time: hidden from the inbox, back on top when due (local)\n- [ ] Remind me if no reply by a date (feeds Waiting)\n- [ ] UI: snooze menu in the reader/list (later today, tomorrow, next week, pick); Snoozed view\n- [ ] CLI/MCP: snooze, unsnooze, list snoozed",
+  "priority": "p2",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nDone in f6e5d6b: snooze (later today, tomorrow, weekend, next week) from the reader; Snoozed view; inbox hides snoozed conversations and brings them back on top when due; reminders feed Waiting. CLI `zack snooze/remind`, MCP snooze/remind, times as 3h/2d/RFC 3339/date.\n\n**Tested**\n\n- UI: snoozed until Fri 08:00 -> left Needs reply, listed under Snoozed; Unsnooze -> back. Store test for hide + bump on wake\n\n**Not tested**\n\n- A notification when a snooze ends",
+      "created": "2026-12-17T01:20:16.240648700Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T00:51:17.198735400Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T01:20:15.831400900Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-17T01:20:16.240648700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T00:51:17.198735400Z",
+  "updated": "2026-12-17T01:20:16.240648700Z"
+}

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-027",
+  "uid": "87222b286a884958",
+  "title": "Thread notes: agent-written summaries shown on the thread",
+  "body": "Part of @T-004.\n\nzack has no model of its own; the user's agent writes the summary. One-click summaries are a top-requested AI email feature.\n\n- [ ] A note (markdown) per thread with author (human/agent) and time; set/clear via CLI, MCP, API\n- [ ] Reader shows the note above the conversation, marked as written by the agent\n- [ ] MCP get_thread returns the note",
+  "priority": "p1",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nDone in f6e5d6b: one note per conversation (markdown, human/agent, time) via `zack note`, MCP set_note, API; reader shows it above the conversation as 'Note from your agent' with edit/remove; get_thread returns it.\n\n**Tested**\n\n- Real conversation: agent note appeared in the reader, undo removed it; MCP S11\n\n**Not tested**\n\n- Markdown rendering of notes (shown as plain text with line breaks)",
+      "created": "2026-12-17T01:20:14.550003600Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T00:51:16.357861400Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T01:20:14.138331800Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-17T01:20:14.550003600Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T00:51:16.357861400Z",
+  "updated": "2026-12-17T01:20:14.550003600Z"
+}

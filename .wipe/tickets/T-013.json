@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-013",
+  "uid": "3128111b2f6048f1",
+  "title": "Google OAuth (PKCE loopback) + XOAUTH2 for IMAP/SMTP",
+  "body": "Part of @T-005.\r\n\r\nBrowser sign-in for Gmail using the user's own Google Cloud OAuth client; refresh tokens in the keychain.",
+  "priority": "p2",
+  "labels": [
+    "feature",
+    "security"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nBrowser sign-in implemented (commit 53693c2): zack-oauth crate (auth code + PKCE S256, loopback redirect per RFC 8252, exchange + refresh via ureq/rustls-ring), SASL XOAUTH2 for IMAP, lettre Xoauth2 for SMTP, per-account auth method, refresh token in keychain + in-memory access tokens refreshed before expiry (rotation saved). CLI: `zack oauth setup|status|remove`, `account add --oauth`, `account login` + `zack setup` run it. Web: Settings > Sign-in (sign-in app with console steps), add-account offers \"Sign in with Google\", \"Sign in again\" for OAuth accounts.\n\nNeeds, once: a Google Cloud \"Desktop app\" OAuth client (steps in the app / `zack oauth setup google`).\n\n**Tested**\n\n- zack-oauth: 5 tests incl. full flow against a fake provider (PKCE, stray requests, refused consent, refresh); web endpoints on a throwaway profile (errors without app, iCloud refused, Google URL params, pending -> auth error on refused consent); UI route renders 'Sign in with Google' + app-password fallback\n\n**Not tested**\n\n- A real Google sign-in and XOAUTH2 login against Gmail: needs a Google Cloud OAuth client (yours)",
+      "created": "2026-12-16T21:52:55.073057600Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:56.881945500Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T21:40:07.327575Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T21:52:55.073057600Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:56.881945500Z",
+  "updated": "2026-12-16T21:52:55.073057600Z"
+}

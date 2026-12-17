@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "id": "T-010",
+  "uid": "7e68604f4db14e67",
+  "title": "Agent scenario suite: Claude Code + zack MCP against a real account",
+  "body": "Part of @T-004.\r\n\r\nRun real agent sessions through the MCP server and CLI: triage unread, summarise a thread, find old mail (remote search), draft a reply, attempt send under deny policy, approve in web Outbox, flag/move. Record transcripts and fix what breaks.",
+  "priority": "p1",
+  "labels": [
+    "agentic"
+  ],
+  "attachments": [
+    {
+      "name": "scenario-run.txt",
+      "path": ".wipe/media/bf7140e6-scenario-run.txt",
+      "source": "media",
+      "size": 1631,
+      "mime": "text/plain"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\r\n\r\nHarness scripts/agent_scenarios.py + docs/agent-scenarios.md (commit 9590f91). It drives `zack mcp` over stdio like an MCP client. 14/14 pass against Gmail + a university Exchange account (run log attached): policy denial (read, draft), typed errors, CLI JSON/exit-code contract, discovery, triage, read-without-marking, local + remote search, conversations, flag round trip (restored), reply draft filled from original, send denied with approval guidance and draft kept, cleanup.\r\n\r\nFinding filed: remote search takes ~6 s (sequential across 19 folders).\r\n\r\nThe prompted-session part (a real LLM using the MCP server) needs `claude mcp add zack -- zack mcp` in the user's Claude config, which I did not change; the prompts and expected behaviour are in the doc.\r\n\r\n**Tested**\r\n\r\n- Harness: 14/14 on real accounts, twice; offline policy scenarios in a temp profile\r\n\r\n**Not tested**\r\n\r\n- Prompted sessions with a real agent via MCP (needs the MCP server registered in Claude Code; prompts are in docs/agent-scenarios.md)",
+      "created": "2026-12-16T20:42:25.773340100Z",
+      "edited": "2026-12-17T13:37:11.511979600Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:56.201338700Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:40:53.396498500Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T20:42:25.324484500Z",
+      "actor": "claude",
+      "kind": "attached",
+      "detail": "scenario-run.txt"
+    },
+    {
+      "ts": "2026-12-16T20:42:25.773340100Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    },
+    {
+      "ts": "2026-12-17T13:36:24.365132900Z",
+      "actor": "claude",
+      "kind": "detached",
+      "detail": "scenario-run.txt"
+    },
+    {
+      "ts": "2026-12-17T13:36:24.778698100Z",
+      "actor": "claude",
+      "kind": "attached",
+      "detail": "scenario-run.txt"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:56.201338700Z",
+  "updated": "2026-12-17T13:37:11.511979600Z"
+}

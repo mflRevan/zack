@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "id": "T-021",
+  "uid": "df34426784884014",
+  "title": "Hide Exchange's non-mail folders (Calendar, Contacts, Journal, Notes, Tasks, Outbox)",
+  "body": "Part of @T-006. Exchange exposes them over IMAP; they are never mail. Detect Exchange (greeting 'Microsoft Exchange IMAP4' / ID) and skip them by default instead of name-matching for everyone (Gmail users can have a real 'Notes' label).",
+  "priority": "p2",
+  "labels": [
+    "bug",
+    "sync"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\r\n\r\nExchange is recognised by its greeting (also Outlook.com). Its non-mail folders (Calendar, Contacts, Journal, Notes, Tasks, Outbox, Sync Issues, Conversation History, RSS Feeds; German names too, with subfolders) are marked non-selectable, so they are neither synced nor listed. Gmail labels named \"Notes\" are unaffected.\r\n\r\n**Tested**\r\n\r\n- Real sync of the university account: folder list went from 12 to 5 (Deleted Items, Drafts, INBOX, Junk Email, Sent Items); unit test for the name rules\r\n\r\n**Not tested**\r\n\r\n- Outlook.com account (none available)",
+      "created": "2026-12-16T22:33:27.528581200Z",
+      "edited": "2026-12-17T13:37:12.735026Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T21:39:57.912662100Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T22:31:14.330661800Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T22:33:27.528581200Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T21:39:57.912662100Z",
+  "updated": "2026-12-17T13:37:12.735026Z"
+}

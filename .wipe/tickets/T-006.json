@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "id": "T-006",
+  "uid": "8a0a2162ccad4387",
+  "title": "Epic: Sync, cache & offline",
+  "body": "The local store is a cache: windowed metadata index, LRU body cache, on-demand history, server search, push. Keep it fast, small and correct across providers (Gmail, Hetzner, Exchange).",
+  "priority": "p2",
+  "labels": [
+    "epic",
+    "sync",
+    "backend"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:53.927061900Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:11:42.247274400Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Epics"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:53.927061900Z",
+  "updated": "2026-12-16T20:11:42.247274400Z"
+}

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "id": "T-00B",
+  "uid": "b52280ccb13648fd",
+  "title": "Storage settings: cache usage, budget, sync excludes",
+  "body": "Part of @T-002.\r\n\r\nShow index size, cached bodies and budget; let the user change the body cache budget and per-account excluded folders; a 'clear cache' action.",
+  "priority": "p2",
+  "labels": [
+    "feature",
+    "sync"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\r\n\r\nDone in f3beb82. Settings > Storage now has, besides the usage meter and budget:\r\n- **Clear cache**: drops every cached body (index and search stay; bodies refetch on open)\r\n- **Folders** per account: \"Choose folders\" asks the server for all its folders and shows a switch per folder (role shown). Turning one off saves the exclude and re-syncs that account, which drops the folder's local index; turning it on re-adds it. Role-based excludes (e.g. `flagged`) are cleared when that folder is switched back on.\r\n- CLI: `zack cache --clear [--budget MB]`, `zack account folders <id> [--skip X] [--keep Y]`; skill updated.\r\n\r\n**Tested**\r\n\r\n- Real Gmail: folder list from server (10 folders, Starred/Important shown off); switched Notes off -> config exclude + folder dropped after sync; switched back on -> exclude cleared and Notes re-synced. Engine test for trimming/dedup/persist and clear_cache. CLI account folders output\r\n\r\n**Not tested**\r\n\r\n- Clear cache button on the real 210 MB cache (not pressed, to keep your cache); university folder list in the UI",
+      "created": "2026-12-16T22:57:07.584213700Z",
+      "edited": "2026-12-17T13:37:11.341758100Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:55.020864200Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T22:57:07.056681300Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-16T22:57:07.584213700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:55.020864200Z",
+  "updated": "2026-12-17T13:37:11.341758100Z"
+}

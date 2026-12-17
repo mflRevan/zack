@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-02B",
+  "uid": "86fbbc89f3d34bd4",
+  "title": "Senders and one-click unsubscribe",
+  "body": "Part of @T-004.\n\nBulk unsubscribe is a staple (Inbox Zero, Superhuman). Unsubscribing is an outward action: agents may only propose it.\n\n- [ ] Senders report: messages, unread share, last opened, newest, list-unsubscribe available\n- [ ] Unsubscribe via RFC 8058 one-click POST (HTTPS, no redirects) or mailto (sent as mail), else show the link\n- [ ] Agents can propose unsubscribes; the user approves them in the UI/CLI\n- [ ] UI: Senders view in Settings or a sidebar entry with Unsubscribe and Archive all",
+  "priority": "p2",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nDone in f6e5d6b: senders report (90 days, counts, unread, list/one-click flags, agent proposals on top), Settings > Senders with Unsubscribe and Keep; unsubscribe = RFC 8058 one-click POST (HTTPS, no redirects), else the list's mailto (sent as mail), else the link opened in a new tab. Agents: propose_unsubscribe / `zack unsubscribe --propose` only.\n\n**Tested**\n\n- Senders on real mail; agent proposal shown on top and dismissed with Keep; agent unsubscribe denied (CLI + no MCP tool)\n\n**Not tested**\n\n- An actual unsubscribe (not done on your accounts; your decision)",
+      "created": "2026-12-17T01:20:17.041573100Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T00:51:18.037872800Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T01:20:16.646885700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-17T01:20:17.041573100Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T00:51:18.037872800Z",
+  "updated": "2026-12-17T01:20:17.041573100Z"
+}
