@@ -185,6 +185,27 @@ pub struct MessageSummary {
     /// Hidden from the inbox until then (RFC 3339).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snoozed_until: Option<String>,
+    /// `personal` (written by a person), `list` (newsletters, mailing lists) or `automated`
+    /// (notifications, receipts), from the headers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// You have written to the sender before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub known: bool,
+    /// The latest agent or rule action on the conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touched: Option<Touched>,
+}
+
+/// An agent or rule acted on a conversation (see the activity log).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Touched {
+    /// `agent` or `rule`.
+    pub by: String,
+    /// RFC 3339.
+    pub at: String,
+    pub changeset: Option<i64>,
 }
 
 fn is_one_or_less(n: &u32) -> bool {

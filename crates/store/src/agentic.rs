@@ -61,6 +61,45 @@ pub struct Activity {
     pub can_undo: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub undone_at: Option<String>,
+    /// The changeset this entry belongs to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changeset: Option<i64>,
+    /// What it touched: conversations (`account`, `thread`, `subject`, `from`) and specifics
+    /// (`tags_added`, `to`, ...), for review.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<serde_json::Value>,
+}
+
+/// A group of agent actions, reviewed and undone together.
+#[derive(Debug, Clone, Serialize)]
+pub struct Changeset {
+    pub id: i64,
+    pub at: String,
+    pub actor: String,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub entries: u32,
+    /// Entries that can still be undone.
+    pub undoable: u32,
+    pub undone: u32,
+    /// Accounts it touched.
+    pub accounts: Vec<String>,
+    /// Actions in it with counts, e.g. `move: 3`.
+    pub actions: Vec<(String, u32)>,
+    /// Last entry time.
+    pub updated: String,
+}
+
+/// One change in the feed (`Store::changes_since`).
+#[derive(Debug, Clone, Serialize)]
+pub struct Change {
+    pub seq: i64,
+    /// `new`, `flags` or `removed`.
+    pub kind: String,
+    pub message: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -349,6 +388,7 @@ impl Store {
 
     // ---------------------------------------------------------------- activity
 
+    #[allow(clippy::too_many_arguments)]
     pub fn log_activity(
         &self,
         actor: &str,
@@ -356,40 +396,245 @@ impl Store {
         account: Option<&str>,
         summary: &str,
         undo: Option<&str>,
+        changeset: Option<i64>,
+        detail: Option<&str>,
     ) -> Result<i64> {
-        self.conn
+        let id = self
+            .conn
             .query_row(
-                "INSERT INTO activity (at, actor, action, account, summary, undo) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 RETURNING id",
-                params![now(), actor, action, account, summary, undo],
+                "INSERT INTO activity (at, actor, action, account, summary, undo, changeset, detail)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id",
+                params![now(), actor, action, account, summary, undo, changeset, detail],
                 |r| r.get(0),
             )
+            .map_err(se)?;
+        // Mark the conversations it touched.
+        let items: Vec<serde_json::Value> = detail.and_then(|d| serde_json::from_str(d).ok()).unwrap_or_default();
+        let mut st = self
+            .conn
+            .prepare_cached(
+                "INSERT INTO agent_touch (account, thread_key, changeset, actor, at) VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT (account, thread_key) DO UPDATE SET changeset = excluded.changeset,
+                   actor = excluded.actor, at = excluded.at",
+            )
+            .map_err(se)?;
+        for it in &items {
+            if let (Some(a), Some(t)) = (it["account"].as_str(), it["thread"].as_str()) {
+                st.execute(params![a, t, changeset, actor, now()]).map_err(se)?;
+            }
+        }
+        Ok(id)
+    }
+
+    /// Agent and rule actions on one conversation, newest first.
+    pub fn thread_activity(&self, t: &ThreadRef, limit: usize) -> Result<Vec<Activity>> {
+        let mut st = self
+            .conn
+            .prepare_cached(&format!(
+                "SELECT {} FROM activity a WHERE a.detail IS NOT NULL AND EXISTS (
+                   SELECT 1 FROM json_each(a.detail) j WHERE json_extract(j.value, '$.account') = ?1
+                     AND json_extract(j.value, '$.thread') = ?2)
+                 ORDER BY a.id DESC LIMIT ?3",
+                Self::ACTIVITY_COLS
+            ))
+            .map_err(se)?;
+        st.query_map(params![t.account, t.key, limit.max(1) as i64], Self::activity_row)
+            .map_err(se)?
+            .collect::<rusqlite::Result<_>>()
             .map_err(se)
+    }
+
+    const ACTIVITY_COLS: &str = "id, at, actor, action, account, summary, undo IS NOT NULL AND undone_at IS NULL,
+        undone_at, changeset, detail";
+
+    fn activity_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Activity> {
+        Ok(Activity {
+            id: r.get(0)?,
+            at: rfc3339(r.get(1)?),
+            actor: r.get(2)?,
+            action: r.get(3)?,
+            account: r.get(4)?,
+            summary: r.get(5)?,
+            can_undo: r.get(6)?,
+            undone_at: r.get::<_, Option<i64>>(7)?.map(rfc3339),
+            changeset: r.get(8)?,
+            detail: r.get::<_, Option<String>>(9)?.and_then(|d| serde_json::from_str(&d).ok()),
+        })
     }
 
     pub fn activity(&self, limit: usize) -> Result<Vec<Activity>> {
         let mut st = self
             .conn
+            .prepare_cached(&format!("SELECT {} FROM activity ORDER BY at DESC, id DESC LIMIT ?1", Self::ACTIVITY_COLS))
+            .map_err(se)?;
+        st.query_map([limit.clamp(1, 1000) as i64], Self::activity_row)
+            .map_err(se)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(se)
+    }
+
+    // -------------------------------------------------------------- changesets
+
+    pub fn create_changeset(&self, actor: &str, title: &str, name: Option<&str>) -> Result<i64> {
+        self.conn
+            .query_row(
+                "INSERT INTO changesets (at, actor, title, name) VALUES (?1, ?2, ?3, ?4) RETURNING id",
+                params![now(), actor, title, name],
+                |r| r.get(0),
+            )
+            .map_err(se)
+    }
+
+    /// The newest changeset with this name started after `since` (unix seconds).
+    pub fn find_changeset(&self, actor: &str, name: &str, since: i64) -> Result<Option<i64>> {
+        self.conn
+            .query_row(
+                "SELECT id FROM changesets WHERE actor = ?1 AND name = ?2 AND at >= ?3 ORDER BY id DESC LIMIT 1",
+                params![actor, name, since],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(se)
+    }
+
+    pub fn set_changeset_title(&self, id: i64, title: &str) -> Result<()> {
+        self.conn.execute("UPDATE changesets SET title = ?2 WHERE id = ?1", params![id, title]).map_err(se)?;
+        Ok(())
+    }
+
+    /// Changesets with at least one entry, newest first.
+    pub fn changesets(&self, limit: usize, before: Option<i64>) -> Result<Vec<Changeset>> {
+        let mut st = self
+            .conn
             .prepare_cached(
-                "SELECT id, at, actor, action, account, summary, undo IS NOT NULL AND undone_at IS NULL, undone_at
-                 FROM activity ORDER BY at DESC, id DESC LIMIT ?1",
+                "SELECT c.id, c.at, c.actor, c.title, c.name, COUNT(a.id),
+                        SUM(a.undo IS NOT NULL AND a.undone_at IS NULL), SUM(a.undone_at IS NOT NULL),
+                        group_concat(DISTINCT a.account), MAX(a.at)
+                 FROM changesets c JOIN activity a ON a.changeset = c.id
+                 WHERE ?2 IS NULL OR c.id < ?2
+                 GROUP BY c.id ORDER BY MAX(a.at) DESC, c.id DESC LIMIT ?1",
             )
             .map_err(se)?;
-        st.query_map([limit.clamp(1, 1000) as i64], |r| {
-            Ok(Activity {
-                id: r.get(0)?,
-                at: rfc3339(r.get(1)?),
-                actor: r.get(2)?,
-                action: r.get(3)?,
-                account: r.get(4)?,
-                summary: r.get(5)?,
-                can_undo: r.get(6)?,
-                undone_at: r.get::<_, Option<i64>>(7)?.map(rfc3339),
+        let mut out: Vec<Changeset> = st
+            .query_map(params![limit.clamp(1, 500) as i64, before], |r| {
+                Ok(Changeset {
+                    id: r.get(0)?,
+                    at: rfc3339(r.get(1)?),
+                    actor: r.get(2)?,
+                    title: r.get(3)?,
+                    name: r.get(4)?,
+                    entries: r.get(5)?,
+                    undoable: r.get::<_, Option<u32>>(6)?.unwrap_or(0),
+                    undone: r.get::<_, Option<u32>>(7)?.unwrap_or(0),
+                    accounts: r
+                        .get::<_, Option<String>>(8)?
+                        .map(|a| a.split(',').map(str::to_string).collect())
+                        .unwrap_or_default(),
+                    actions: vec![],
+                    updated: rfc3339(r.get(9)?),
+                })
             })
-        })
-        .map_err(se)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(se)
+            .map_err(se)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(se)?;
+        let mut st = self
+            .conn
+            .prepare_cached(
+                "SELECT action, COUNT(*) FROM activity WHERE changeset = ?1 GROUP BY action ORDER BY 2 DESC",
+            )
+            .map_err(se)?;
+        for c in &mut out {
+            c.actions = st
+                .query_map([c.id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(se)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(se)?;
+        }
+        Ok(out)
+    }
+
+    /// The entries of a changeset, oldest first.
+    pub fn changeset_entries(&self, id: i64) -> Result<Vec<Activity>> {
+        let mut st = self
+            .conn
+            .prepare_cached(&format!(
+                "SELECT {} FROM activity WHERE changeset = ?1 ORDER BY id ASC",
+                Self::ACTIVITY_COLS
+            ))
+            .map_err(se)?;
+        st.query_map([id], Self::activity_row).map_err(se)?.collect::<rusqlite::Result<_>>().map_err(se)
+    }
+
+    /// Give every activity entry logged before changesets existed a changeset of its own.
+    pub(crate) fn backfill_changesets(&self) -> Result<()> {
+        self.conn
+            .execute_batch(
+                "INSERT INTO changesets (id, at, actor, title)
+                   SELECT NULL, at, actor, summary FROM activity WHERE changeset IS NULL ORDER BY id;
+                 UPDATE activity SET changeset = (
+                   SELECT c.id FROM changesets c WHERE c.at = activity.at AND c.title = activity.summary
+                   ORDER BY c.id LIMIT 1) WHERE changeset IS NULL;",
+            )
+            .map_err(se)
+    }
+
+    // ------------------------------------------------------------- change feed
+
+    /// Changes after `seq` (oldest first, at most `limit`) and the newest sequence number.
+    pub fn changes_since(&self, seq: i64, limit: usize) -> Result<(Vec<Change>, i64)> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT seq, kind, message, message_id FROM changes WHERE seq > ?1 ORDER BY seq LIMIT ?2")
+            .map_err(se)?;
+        let rows: Vec<Change> = st
+            .query_map(params![seq, limit.max(1) as i64], |r| {
+                Ok(Change { seq: r.get(0)?, kind: r.get(1)?, message: r.get(2)?, message_id: r.get(3)? })
+            })
+            .map_err(se)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(se)?;
+        let last = match rows.last() {
+            Some(c) => c.seq,
+            None => self.change_seq()?.max(seq),
+        };
+        Ok((rows, last))
+    }
+
+    /// Where a custom inbox's rule left off.
+    pub fn hook_cursor(&self, view: &str) -> Result<Option<i64>> {
+        self.conn.query_row("SELECT seq FROM view_hooks WHERE view = ?1", [view], |r| r.get(0)).optional().map_err(se)
+    }
+
+    pub fn set_hook_cursor(&self, view: &str, seq: Option<i64>) -> Result<()> {
+        match seq {
+            Some(seq) => self.conn.execute(
+                "INSERT INTO view_hooks (view, seq) VALUES (?1, ?2) ON CONFLICT (view) DO UPDATE SET seq = excluded.seq",
+                params![view, seq],
+            ),
+            None => self.conn.execute("DELETE FROM view_hooks WHERE view = ?1", [view]),
+        }
+        .map_err(se)?;
+        Ok(())
+    }
+
+    /// Messages that arrived in an inbox after `seq` (still there), and the newest sequence.
+    pub fn new_in_inbox(&self, seq: i64) -> Result<(Vec<i64>, i64)> {
+        let mut st = self
+            .conn
+            .prepare_cached(
+                "SELECT DISTINCT c.message FROM changes c JOIN messages m ON m.id = c.message
+                 JOIN folders f ON f.id = m.folder_id
+                 WHERE c.seq > ?1 AND c.kind = 'new' AND f.role = 'inbox'",
+            )
+            .map_err(se)?;
+        let ids: Vec<i64> =
+            st.query_map([seq], |r| r.get(0)).map_err(se)?.collect::<rusqlite::Result<_>>().map_err(se)?;
+        Ok((ids, self.change_seq()?.max(seq)))
+    }
+
+    /// The newest change sequence number (a cursor for `changes_since`).
+    pub fn change_seq(&self) -> Result<i64> {
+        self.conn.query_row("SELECT COALESCE(MAX(seq), 0) FROM changes", [], |r| r.get(0)).map_err(se)
     }
 
     /// The undo recipe of an entry not undone yet.
@@ -527,6 +772,24 @@ impl Store {
     }
 
     /// Messages (ids) of a conversation, newest first.
+    /// The newest message of a conversation: (id, subject, sender as "Name <addr>").
+    pub fn thread_head(&self, t: &ThreadRef) -> Result<Option<(i64, String, Option<String>)>> {
+        let mut st = self
+            .conn
+            .prepare_cached(
+                "SELECT m.id, m.subject, m.from_json FROM messages m JOIN folders f ON f.id = m.folder_id
+                 WHERE f.account = ?1 AND m.thread_key = ?2 ORDER BY m.date DESC, m.id DESC LIMIT 1",
+            )
+            .map_err(se)?;
+        st.query_row(params![t.account, t.key], |r| {
+            let from: Option<String> = r.get(2)?;
+            let from = from.and_then(|j| serde_json::from_str::<Address>(&j).ok()).map(|a| a.to_string());
+            Ok((r.get(0)?, r.get(1)?, from))
+        })
+        .optional()
+        .map_err(se)
+    }
+
     pub fn thread_ids(&self, t: &ThreadRef) -> Result<Vec<i64>> {
         let mut st = self
             .conn

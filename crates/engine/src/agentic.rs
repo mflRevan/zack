@@ -16,7 +16,7 @@ use crate::{Actor, Engine, Event, Permission};
 /// How to take an agent action back.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum Undo {
+pub(crate) enum Undo {
     Tags {
         account: String,
         key: String,
@@ -37,6 +37,23 @@ enum Undo {
         ids: Vec<MessageId>,
         flags: u8,
         on: bool,
+    },
+    /// A custom inbox created, changed or removed: its earlier definition.
+    View {
+        id: String,
+        previous: Option<Box<zack_core::config::View>>,
+    },
+    /// A conversation taken off (or put back on) the follow-up lists.
+    Done {
+        account: String,
+        key: String,
+        done: bool,
+    },
+    /// One action on many conversations: undone together.
+    Many(Vec<Undo>),
+    /// A draft the agent created: deleted on undo while it is still pending.
+    Draft {
+        id: i64,
     },
     /// Messages (by Message-ID header) moved from `from` to `to` in `account`.
     Move {
@@ -59,10 +76,11 @@ pub struct Unsubscribed {
     pub url: Option<String>,
 }
 
-fn actor_name(a: Actor) -> &'static str {
+pub(crate) fn actor_name(a: Actor) -> &'static str {
     match a {
         Actor::Human => "human",
         Actor::Agent => "agent",
+        Actor::Rule => "rule",
     }
 }
 
@@ -71,12 +89,27 @@ fn plural(n: usize, one: &str) -> String {
 }
 
 impl Engine {
-    fn log(&self, actor: Actor, action: &str, account: Option<&str>, summary: &str, undo: Option<Undo>) {
-        if actor != Actor::Agent {
+    /// Record an agent action (in the current changeset) with how to undo it and what it
+    /// touched (`detail`: a list of conversations, see `thread_item`).
+    pub(crate) fn log(
+        &self,
+        actor: Actor,
+        action: &str,
+        account: Option<&str>,
+        summary: &str,
+        undo: Option<Undo>,
+        detail: Vec<serde_json::Value>,
+    ) {
+        if actor == Actor::Human {
             return;
         }
+        let who = actor_name(actor);
         let undo = undo.and_then(|u| serde_json::to_string(&u).ok());
-        if let Err(e) = self.store().log_activity("agent", action, account, summary, undo.as_deref()) {
+        let detail = (!detail.is_empty()).then(|| serde_json::Value::Array(detail).to_string());
+        let res = self.current_changeset(who, summary).and_then(|cs| {
+            self.store().log_activity(who, action, account, summary, undo.as_deref(), Some(cs), detail.as_deref())
+        });
+        if let Err(e) = res {
             tracing::warn!("activity log: {e}");
         }
         self.emit(Event::Activity);
@@ -101,28 +134,49 @@ impl Engine {
     pub fn tag(&self, ids: &[MessageId], add: &[String], remove: &[String], actor: Actor) -> Result<Vec<ThreadState>> {
         let threads = self.threads_of(ids, actor, Permission::Modify)?;
         let mut out = vec![];
+        let (mut undos, mut items, mut accounts) = (vec![], vec![], vec![]);
+        let (mut all_added, mut all_removed): (Vec<String>, Vec<String>) = (vec![], vec![]);
         for t in &threads {
             let added = self.store().add_tags(t, add, actor_name(actor))?;
             let removed = self.store().remove_tags(t, remove)?;
             if !added.is_empty() || !removed.is_empty() {
-                let what = [
-                    (!added.is_empty()).then(|| format!("tagged {}", added.join(", "))),
-                    (!removed.is_empty()).then(|| format!("untagged {}", removed.join(", "))),
-                ]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join("; ");
-                let subject = self.thread_subject(t);
-                self.log(
-                    actor,
-                    "tag",
-                    Some(&t.account),
-                    &format!("{what}: {subject}"),
-                    Some(Undo::Tags { account: t.account.clone(), key: t.key.clone(), added, removed }),
-                );
+                if actor != Actor::Human {
+                    let mut item = self.thread_item(t);
+                    item["added"] = serde_json::json!(added);
+                    item["removed"] = serde_json::json!(removed);
+                    items.push(item);
+                }
+                for a in &added {
+                    if !all_added.contains(a) {
+                        all_added.push(a.clone());
+                    }
+                }
+                for r in &removed {
+                    if !all_removed.contains(r) {
+                        all_removed.push(r.clone());
+                    }
+                }
+                if !accounts.contains(&t.account) {
+                    accounts.push(t.account.clone());
+                }
+                undos.push(Undo::Tags { account: t.account.clone(), key: t.key.clone(), added, removed });
             }
             out.push(self.store().thread_state(t)?);
+        }
+        if !undos.is_empty() {
+            let what = [
+                (!all_added.is_empty()).then(|| format!("tagged {}", all_added.join(", "))),
+                (!all_removed.is_empty()).then(|| format!("untagged {}", all_removed.join(", "))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("; ");
+            let target =
+                if undos.len() == 1 { self.thread_subject(&threads[0]) } else { plural(undos.len(), "conversation") };
+            let undo = if undos.len() == 1 { undos.pop() } else { Some(Undo::Many(undos)) };
+            let account = (accounts.len() == 1).then(|| accounts[0].as_str());
+            self.log(actor, "tag", account, &format!("{what}: {target}"), undo, items);
         }
         self.emit(Event::MessagesChanged);
         Ok(out)
@@ -171,6 +225,9 @@ impl Engine {
         self.store().set_note(&t, note, actor_name(actor))?;
         let subject = self.thread_subject(&t);
         let what = if note.is_some_and(|n| !n.trim().is_empty()) { "wrote a note on" } else { "cleared the note of" };
+        let mut item = self.thread_item(&t);
+        item["note"] = serde_json::json!(note.map(|n| n.chars().take(400).collect::<String>()));
+        item["previous"] = serde_json::json!(before.note.as_ref().map(|n| n.chars().take(400).collect::<String>()));
         self.log(
             actor,
             "note",
@@ -182,6 +239,7 @@ impl Engine {
                 previous: before.note,
                 previous_by: before.note_by,
             }),
+            vec![item],
         );
         self.emit(Event::MessagesChanged);
         self.store().thread_state(&t)
@@ -192,15 +250,31 @@ impl Engine {
         if until.is_some_and(|u| u <= crate::now()) {
             return Err(Error::config("snooze until a time in the future"));
         }
-        for t in self.threads_of(ids, actor, Permission::Modify)? {
-            self.store().set_snooze(&t, until)?;
-            let subject = self.thread_subject(&t);
+        let threads = self.threads_of(ids, actor, Permission::Modify)?;
+        let (mut undos, mut items) = (vec![], vec![]);
+        for t in &threads {
+            self.store().set_snooze(t, until)?;
+            undos.push(Undo::Snooze { account: t.account.clone(), key: t.key.clone() });
+            if actor != Actor::Human {
+                let mut item = self.thread_item(t);
+                item["until"] = serde_json::json!(until.map(zack_core::model::rfc3339));
+                items.push(item);
+            }
+        }
+        if let Some(first) = threads.first() {
+            let target =
+                if threads.len() == 1 { self.thread_subject(first) } else { plural(threads.len(), "conversation") };
             let what = match until {
-                Some(u) => format!("snoozed {subject} until {}", zack_core::model::rfc3339(u)),
-                None => format!("unsnoozed {subject}"),
+                Some(u) => format!("snoozed {target} until {}", zack_core::model::rfc3339(u)),
+                None => format!("unsnoozed {target}"),
             };
-            let undo = until.map(|_| Undo::Snooze { account: t.account.clone(), key: t.key.clone() });
-            self.log(actor, "snooze", Some(&t.account), &what, undo);
+            let undo = match (until, undos.len()) {
+                (None, _) => None,
+                (Some(_), 1) => undos.pop(),
+                _ => Some(Undo::Many(undos)),
+            };
+            let account = threads.iter().all(|t| t.account == first.account).then_some(first.account.as_str());
+            self.log(actor, "snooze", account, &what, undo, items);
         }
         self.emit(Event::MessagesChanged);
         Ok(())
@@ -210,7 +284,15 @@ impl Engine {
     pub fn remind(&self, id: MessageId, at: Option<i64>, actor: Actor) -> Result<()> {
         let t = self.threads_of(&[id], actor, Permission::Modify)?.remove(0);
         self.store().set_remind(&t, at)?;
-        self.log(actor, "remind", Some(&t.account), &format!("set a reminder on {}", self.thread_subject(&t)), None);
+        let item = self.thread_item(&t);
+        self.log(
+            actor,
+            "remind",
+            Some(&t.account),
+            &format!("set a reminder on {}", self.thread_subject(&t)),
+            None,
+            vec![item],
+        );
         self.emit(Event::MessagesChanged);
         Ok(())
     }
@@ -241,10 +323,22 @@ impl Engine {
 
     /// Take conversations off (or back onto) the follow-up lists.
     pub fn followup_done(&self, ids: &[MessageId], done: bool, actor: Actor) -> Result<()> {
-        for t in self.threads_of(ids, actor, Permission::Modify)? {
-            self.store().set_done(&t, done)?;
-            let subject = self.thread_subject(&t);
-            self.log(actor, "followup", Some(&t.account), &format!("marked {subject} as handled"), None);
+        let threads = self.threads_of(ids, actor, Permission::Modify)?;
+        let (mut undos, mut items) = (vec![], vec![]);
+        for t in &threads {
+            self.store().set_done(t, done)?;
+            undos.push(Undo::Done { account: t.account.clone(), key: t.key.clone(), done });
+            if actor != Actor::Human {
+                items.push(self.thread_item(t));
+            }
+        }
+        if let Some(first) = threads.first() {
+            let target =
+                if threads.len() == 1 { self.thread_subject(first) } else { plural(threads.len(), "conversation") };
+            let what = if done { "marked {s} as handled" } else { "put {s} back on the follow-up lists" };
+            let undo = if undos.len() == 1 { undos.pop() } else { Some(Undo::Many(undos)) };
+            let account = threads.iter().all(|t| t.account == first.account).then_some(first.account.as_str());
+            self.log(actor, "followup", account, &what.replace("{s}", &target), undo, items);
         }
         self.emit(Event::MessagesChanged);
         Ok(())
@@ -261,6 +355,24 @@ impl Engine {
         let recipe = self.store().activity_undo(activity)?.ok_or_else(|| Error::not_found("nothing to undo"))?;
         let undo: Undo = serde_json::from_str(&recipe).map_err(|e| Error::other(e.to_string()))?;
         match undo {
+            Undo::Many(list) => {
+                for u in list {
+                    self.undo_one(u).await?;
+                }
+            }
+            u => self.undo_one(u).await?,
+        }
+        self.store().mark_undone(activity)?;
+        self.emit(Event::MessagesChanged);
+        self.emit(Event::Activity);
+        Ok(())
+    }
+
+    /// Take one recorded change back (never a `Many`).
+    async fn undo_one(&self, undo: Undo) -> Result<()> {
+        match undo {
+            Undo::Many(_) => return Err(Error::other("nested undo recipes are not supported")),
+            Undo::Done { account, key, done } => self.store().set_done(&ThreadRef { account, key }, !done)?,
             Undo::Tags { account, key, added, removed } => {
                 let t = ThreadRef { account, key };
                 self.store().remove_tags(&t, &added)?;
@@ -272,6 +384,12 @@ impl Engine {
             }
             Undo::Snooze { account, key } => self.store().set_snooze(&ThreadRef { account, key }, None)?,
             Undo::Flags { ids, flags, on } => self.set_flags(&ids, Flags(flags), !on).await?,
+            Undo::View { id, previous } => self.restore_view(&id, previous.map(|b| *b))?,
+            Undo::Draft { id } => match self.draft(id) {
+                Ok(d) if d.status != zack_core::model::DraftStatus::Sent => self.delete_draft(id)?,
+                Ok(_) => return Err(Error::config("the draft was already sent")),
+                Err(_) => {}
+            },
             Undo::Move { account, message_ids, from, to } => {
                 // The moved copies appear in `to` after it syncs.
                 let _ = self.sync_folder(&account, &to).await;
@@ -280,17 +398,17 @@ impl Engine {
                     return Err(Error::not_found("the moved messages are no longer there"));
                 }
                 self.move_to(&ids, &from).await?;
+                // Show them back where they were right away, not at the next sync.
+                let _ = self.sync_folder(&account, &from).await;
             }
         }
-        self.store().mark_undone(activity)?;
-        self.emit(Event::MessagesChanged);
-        self.emit(Event::Activity);
         Ok(())
     }
 
     /// Flag or unflag as `actor` (checked and, for agents, logged with undo).
     pub async fn set_flags_as(&self, ids: &[MessageId], flags: Flags, on: bool, actor: Actor) -> Result<()> {
         let accounts = self.accounts_of(ids, actor, Permission::Modify)?;
+        let items = if actor != Actor::Human { self.message_items(ids) } else { vec![] };
         self.set_flags(ids, flags, on).await?;
         let what = format!(
             "{} {} {}",
@@ -304,6 +422,7 @@ impl Engine {
             accounts.first().map(String::as_str),
             &what,
             Some(Undo::Flags { ids: ids.to_vec(), flags: flags.0, on }),
+            items,
         );
         Ok(())
     }
@@ -312,8 +431,21 @@ impl Engine {
     pub async fn move_as(&self, ids: &[MessageId], target: &str, actor: Actor) -> Result<()> {
         let accounts = self.accounts_of(ids, actor, Permission::Modify)?;
         let origins = self.store().origins(ids)?;
+        // What each origin folder held, for review (before the move drops the local rows).
+        let mut items_by_origin: Vec<Vec<serde_json::Value>> = vec![];
+        if actor != Actor::Human {
+            let refs: Vec<(MessageId, String, String)> = ids
+                .iter()
+                .filter_map(|id| self.store().message_ref(*id).ok().flatten().map(|r| (*id, r.account, r.folder)))
+                .collect();
+            for (account, from, _) in &origins {
+                let group: Vec<MessageId> =
+                    refs.iter().filter(|(_, a, f)| a == account && f == from).map(|(id, _, _)| *id).collect();
+                items_by_origin.push(self.message_items(&group));
+            }
+        }
         self.move_to(ids, target).await?;
-        for (account, from, message_ids) in origins {
+        for (i, (account, from, message_ids)) in origins.into_iter().enumerate() {
             let to = self.store().find_folder(&account, target)?.map(|f| f.path).unwrap_or_else(|| target.to_string());
             let undo = (!message_ids.is_empty()).then(|| Undo::Move {
                 account: account.clone(),
@@ -327,6 +459,7 @@ impl Engine {
                 Some(&account),
                 &format!("moved {} from {from} to {to}", plural(message_ids.len().max(1), "message")),
                 undo,
+                items_by_origin.get(i).cloned().unwrap_or_default(),
             );
         }
         let _ = accounts;
@@ -387,7 +520,8 @@ impl Engine {
     pub fn propose_unsubscribe(&self, account: &str, address: &str, reason: Option<&str>, actor: Actor) -> Result<()> {
         self.permits(actor, account, Permission::Read)?;
         self.store().propose_unsubscribe(account, address, reason)?;
-        self.log(actor, "propose", Some(account), &format!("suggested unsubscribing from {address}"), None);
+        let item = serde_json::json!({ "account": account, "sender": address, "reason": reason });
+        self.log(actor, "propose", Some(account), &format!("suggested unsubscribing from {address}"), None, vec![item]);
         self.emit(Event::Activity);
         Ok(())
     }

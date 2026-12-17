@@ -15,6 +15,7 @@ zack-mime = { path = "crates/mime" }
 zack-store = { path = "crates/store" }
 zack-imap = { path = "crates/imap" }
 zack-smtp = { path = "crates/smtp" }
+zack-sim = { path = "crates/sim" }
 zack-engine = { path = "crates/engine" }
 zack-mcp = { path = "crates/mcp" }
 zack-web = { path = "crates/web" }
@@ -23,7 +24,7 @@ zack-oauth = { path = "crates/oauth" }
 anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }

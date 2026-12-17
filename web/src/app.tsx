@@ -17,7 +17,9 @@ import {
   toast,
 } from "@zonsh/ui";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@zonsh/ui/resizable";
-import { PenLineIcon, RefreshCwIcon, SearchIcon } from "./icons";
+import { LayersIcon, PenLineIcon, RefreshCwIcon, SearchIcon } from "./icons";
+import { ActivityList, ActivityReader } from "./activity";
+import { ViewEditor } from "./view-editor";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { type MessageSummary, api, subscribe } from "./api";
 import { MessageList } from "./message-list";
@@ -25,9 +27,10 @@ import { Outbox, OutboxReader } from "./outbox";
 import { Reader } from "./reader";
 import { Boundary } from "./boundary";
 import { useShortcuts } from "./shortcuts";
-import { AppSidebar } from "./sidebar";
+import { AppSidebar, markActivitySeen } from "./sidebar";
 import { useLook } from "./look";
-import { type AppCtx, type ComposeInit, Ctx, type View, mailboxes, useAccounts } from "./state";
+import { type AppCtx, type ComposeInit, Ctx, type View, mailboxes, useAccounts, viewIdOf } from "./state";
+import type { Changeset } from "./api";
 
 const loadCompose = () => import("./compose");
 const loadPalette = () => import("./palette");
@@ -78,6 +81,8 @@ export function App() {
     });
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState<string | null>(null);
+  // The custom-inbox editor: undefined = closed, "" = a new view, else the view's id.
+  const [editing, setEditing] = useState<string | undefined>(undefined);
   const { look } = useLook();
   const [syncing, setSyncing] = useState<Set<string>>(new Set());
   const visible = useRef<MessageSummary[]>([]);
@@ -105,7 +110,8 @@ export function App() {
         if (e.type === "drafts_changed") qc.invalidateQueries({ queryKey: ["drafts"] });
         // An agent (maybe in another zack process) changed something.
         if (e.type === "activity" || e.type === "messages_changed") {
-          for (const k of ["messages", "followups", "tags", "thread-state", "activity", "senders"]) qc.invalidateQueries({ queryKey: [k] });
+          for (const k of ["messages", "followups", "tags", "thread-state", "activity", "senders", "changesets", "views", "thread-activity"])
+            qc.invalidateQueries({ queryKey: [k] });
         }
       }),
     [qc],
@@ -127,9 +133,31 @@ export function App() {
       openSettings: (section) => setSettings(section ?? "appearance"),
       accounts: accounts.map((a) => a.id),
       visible,
+      openMessage: (id) => {
+        // The reader opens any message by id; show it next to the inbox when coming from elsewhere.
+        setViewState((v) => (v.kind === "mail" ? v : mailboxes.inbox));
+        setQuery("");
+        select(id);
+      },
+      openChangeset: (id) => {
+        setViewState(mailboxes.activity);
+        setQuery("");
+        select(id);
+      },
+      editView: (id) => setEditing(id ?? ""),
+      closeSettings: () => setSettings(null),
     }),
     [view, selected, query, accounts],
   );
+
+  // Opening Agent activity marks what's there as seen (the sidebar counts newer runs).
+  useEffect(() => {
+    if (view.kind !== "activity") return;
+    const list = qc.getQueryData<{ pages: Changeset[][] }>(["changesets"])?.pages.flat() ?? [];
+    const recent = qc.getQueryData<Changeset[]>(["changesets", "recent"]) ?? [];
+    const top = Math.max(0, ...list.map((c) => c.id), ...recent.map((c) => c.id));
+    if (top) markActivitySeen(top);
+  });
 
   useShortcuts(ctx, {
     search: () => search.current?.focus(),
@@ -145,8 +173,9 @@ export function App() {
     });
 
   const title = query ? `Results for “${query}”` : view.title;
-  const list = view.kind === "drafts" ? <Outbox /> : <MessageList />;
-  const reader = view.kind === "drafts" ? <OutboxReader /> : <Reader />;
+  const list = view.kind === "drafts" ? <Outbox /> : view.kind === "activity" ? <ActivityList /> : <MessageList />;
+  const reader = view.kind === "drafts" ? <OutboxReader /> : view.kind === "activity" ? <ActivityReader /> : <Reader />;
+  const customId = viewIdOf(view);
 
   return (
     <Ctx.Provider value={ctx}>
@@ -163,6 +192,12 @@ export function App() {
             <h1 className="m-0 min-w-0 truncate font-heading text-[22px] leading-none font-light tracking-[-0.015em]">
               {title}
             </h1>
+            {customId && (
+              <Button variant="ghost" size="sm" onClick={() => setEditing(customId)}>
+                <LayersIcon />
+                Edit view
+              </Button>
+            )}
             <div className="ms-auto flex items-center gap-2.5">
               <span className="look-halo">
               <InputGroup className="w-44 transition-[width] duration-150 focus-within:w-80 sm:w-64">
@@ -174,7 +209,8 @@ export function App() {
                     select(null);
                   }}
                   onKeyDown={(e) => e.key === "Escape" && (setQuery(""), e.currentTarget.blur())}
-                  placeholder="Search mail"
+                  placeholder={customId ? `Search ${view.title}` : "Search mail"}
+                  title="Words, from:, to:, subject:, plus in:inbox, is:unread, kind:list, tag:, older:30d"
                   aria-label="Search mail"
                 />
                 <InputGroupAddon>
@@ -235,6 +271,7 @@ export function App() {
           <Palette open onOpenChange={setPalette} onSearch={() => search.current?.focus()} />
         </Suspense>
       )}
+      {editing !== undefined && <ViewEditor key={editing} id={editing || undefined} onClose={() => setEditing(undefined)} />}
       {settings && (
         <Suspense>
           <Settings section={settings as SectionId} onSection={setSettings} onClose={() => setSettings(null)} />

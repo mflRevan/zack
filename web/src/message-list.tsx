@@ -1,10 +1,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Button, Empty, EmptyDescription, EmptyMedia, EmptyTitle, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from "@zonsh/ui";
-import { ArchiveIcon, ClockIcon, CloudIcon, FlagIcon, InboxIcon, MailOpenIcon, MailIcon, NoteIcon, PaperclipIcon, SearchIcon } from "./icons";
+import { ArchiveIcon, BotIcon, ClockIcon, CloudIcon, FlagIcon, InboxIcon, MailOpenIcon, MailIcon, NoteIcon, PaperclipIcon, SearchIcon } from "./icons";
 import { memo, useEffect, useRef, useState } from "react";
 import { type MessageSummary, api } from "./api";
-import { shortDate, who } from "./format";
+import { ago, shortDate, who } from "./format";
 import { useLook } from "./look";
 import { has, useAccountLooks, useApp, useMailActions } from "./state";
 
@@ -28,7 +28,8 @@ export function MessageList() {
   // servers too, for mail that was never downloaded. Folder views group conversations.
   const [remote, setRemote] = useState(false);
   useEffect(() => setRemote(false), [query]);
-  const effective = query ? { account: params.account, q: query, remote } : { ...params, threads: true };
+  // In a custom inbox, search stays inside it.
+  const effective = query ? { account: params.account, view: params.view, q: query, remote } : { ...params, threads: true };
   const unified = !effective.account && accounts.length > 1;
 
   const q = useInfiniteQuery({
@@ -80,7 +81,10 @@ export function MessageList() {
             ? remote
               ? "The server found nothing either. Try fewer or different words."
               : "Only recent mail is indexed here. The server has everything."
-            : (EMPTY[view.id]?.[1] ?? "New mail shows up here as it arrives.")}
+            : (EMPTY[view.id]?.[1] ??
+              (params.view
+                ? `Mail matching this view's query shows up here, and anything tagged ${params.view}.`
+                : "New mail shows up here as it arrives."))}
         </EmptyDescription>
         {searchServer && <div className="mt-4 flex justify-center">{searchServer}</div>}
       </Empty>
@@ -150,6 +154,7 @@ const Row = memo(function Row({
             {(m.thread_size ?? 1) > 1 && <span className="ms-1.5 font-mono text-[11px] font-normal text-muted-foreground">{m.thread_size}</span>}
           </span>
           <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground group-hover:hidden">
+            {recentlyTouched(m) && <Touched m={m} />}
             {m.snoozed_until && <ClockIcon className="size-3" aria-label={`Snoozed until ${m.snoozed_until}`} />}
             {m.note && <NoteIcon className="size-3" aria-label="Has a note" />}
             {m.has_attachments && <PaperclipIcon className="size-3" aria-label="Has attachments" />}
@@ -188,6 +193,24 @@ const Row = memo(function Row({
     </div>
   );
 });
+
+const WEEK = 7 * 86_400_000;
+const recentlyTouched = (m: MessageSummary) => !!m.touched && Date.now() - new Date(m.touched.at).getTime() < WEEK;
+
+/** A quiet mark on conversations an agent or rule changed this week. */
+function Touched({ m }: { m: MessageSummary }) {
+  const by = m.touched!.by === "rule" ? "A rule" : "Your agent";
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="inline-flex" />}>
+        <BotIcon className="size-3" aria-label={`${by} changed this ${ago(m.touched!.at)}`} />
+      </TooltipTrigger>
+      <TooltipContent>
+        {by} changed this {ago(m.touched!.at)}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 function RowAction({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (

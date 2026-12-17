@@ -8,11 +8,23 @@ use zack_core::model::DraftStatus;
 /// Output is human-readable on a terminal and JSON when piped (or with --json).
 /// Exit codes: 0 ok, 1 other, 2 config/usage, 3 auth, 4 network, 5 not found, 6 denied.
 #[derive(Parser)]
-#[command(name = "zack", version)]
+#[command(name = "zack", version, after_help = AFTER_HELP)]
 pub struct Cli {
-    /// Force JSON output.
+    /// Force JSON output (same as --format json).
     #[arg(long, global = true)]
     pub json: bool,
+    /// Output format: json, jsonl, tsv (compact lists), ids (one per line, for piping), text.
+    #[arg(long, global = true, value_enum, value_name = "FORMAT")]
+    pub format: Option<crate::output::Format>,
+    /// Message fields to output, comma-separated (`all` for everything). Default: a lean set.
+    /// id,date,account,folder,from,to,subject,preview,unread,flagged,answered,flags,
+    /// attachments,size,thread,tags,note,snoozed,kind,known,text,cut
+    #[arg(long, global = true, value_delimiter = ',', value_name = "FIELDS")]
+    pub fields: Vec<String>,
+    /// Group this call's agent actions with other calls of the same run into one changeset
+    /// that the user reviews and undoes as a unit (e.g. `triage-morning`).
+    #[arg(long, global = true, env = "ZACK_CHANGESET", value_name = "NAME")]
+    pub changeset: Option<String>,
     /// Use this directory for config and data (same as ZACK_HOME).
     #[arg(long, global = true, value_name = "DIR")]
     pub home: Option<std::path::PathBuf>,
@@ -24,6 +36,34 @@ pub struct Cli {
     pub cmd: Cmd,
 }
 
+const AFTER_HELP: &str = "\
+Agents: run `zack guide` once (conventions, the query language, bulk actions and batches).
+
+Examples:
+  zack brief                                    # everything new, in one call
+  zack search 'in:inbox is:unread kind:personal'
+  zack read 4211                                # digested: no quotes, signatures, footers
+  zack move --query 'in:inbox kind:list older:7d' --to archive --dry-run
+  zack list -f inbox --format ids | zack tag - --add later";
+
+/// Which messages a command acts on: ids (`-` reads them from stdin) or a query.
+#[derive(Args, Debug, Default, Clone)]
+pub struct Targets {
+    /// Message ids; `-` reads ids from stdin (e.g. from `--format ids`).
+    #[arg(required_unless_present = "query")]
+    pub ids: Vec<String>,
+    /// Act on every message matching this query instead (see `zack guide`), e.g.
+    /// 'in:inbox kind:list older:30d'.
+    #[arg(long, short = 'q', conflicts_with = "ids")]
+    pub query: Option<String>,
+    /// Show what would be affected (count and a sample) without changing anything.
+    #[arg(long)]
+    pub dry_run: bool,
+    /// Most messages a query may select.
+    #[arg(long, default_value_t = zack_engine::SELECT_CAP)]
+    pub max: usize,
+}
+
 #[derive(Subcommand)]
 pub enum Cmd {
     /// Manage accounts.
@@ -33,9 +73,23 @@ pub enum Cmd {
     Sync { account: Option<String> },
     /// List folders with counts.
     Folders { account: Option<String> },
+    /// Everything new in one call: instructions, sync, unread mail (people one by one, lists
+    /// and notifications per sender), follow-ups, and a cursor for `zack changes`.
+    Brief {
+        /// Keep the output within roughly this many tokens.
+        #[arg(long, default_value_t = 2000)]
+        budget: usize,
+        /// Don't sync first.
+        #[arg(long)]
+        no_sync: bool,
+    },
     /// List messages, newest first.
     List(Filter),
-    /// Full-text search (supports from:, to:, subject:, body:, OR).
+    /// Search with the query language: words, from:, to:, subject:, body:, OR, and filters
+    /// in:, account:, is:, has:, kind:, tag:, known:, older:, newer:, before:, after:.
+    #[command(
+        after_help = "Examples:\n  zack search 'from:ada invoice'\n  zack search 'in:inbox is:unread kind:personal'\n  zack search 'kind:list older:30d' --format tsv --fields id,from,subject"
+    )]
     Search {
         #[arg(required = true)]
         query: Vec<String>,
@@ -45,12 +99,44 @@ pub enum Cmd {
         #[command(flatten)]
         filter: Filter,
     },
+    /// Count messages matching a query, optionally grouped.
+    #[command(
+        after_help = "Examples:\n  zack count 'in:inbox is:unread' --by kind\n  zack count 'in:inbox kind:list' --by from"
+    )]
+    Count {
+        /// The query (empty: everything).
+        query: Vec<String>,
+        /// Group by: from, kind, account, folder, tag, day.
+        #[arg(long)]
+        by: Option<String>,
+        #[arg(long, short = 'n', default_value_t = 50)]
+        limit: usize,
+    },
+    /// What changed since a cursor: new mail, flag changes, removals. Without --since, prints
+    /// the current cursor.
+    Changes {
+        #[arg(long)]
+        since: Option<i64>,
+        /// Sync and wait up to this many seconds for something to change.
+        #[arg(long, value_name = "SECS")]
+        wait: Option<u64>,
+        #[arg(long, short = 'n', default_value_t = 500)]
+        limit: usize,
+    },
     /// Show the conversation a message belongs to (with its tags, note and snooze).
-    Thread { id: i64 },
+    Thread {
+        id: i64,
+        /// Include every message's text (digested: what each one adds, without quotes).
+        #[arg(long, short)]
+        bodies: bool,
+        /// With --bodies: at most this many characters per message.
+        #[arg(long, default_value_t = 4000)]
+        max_chars: usize,
+    },
     /// Tag conversations (local labels): `zack tag 4211 --add receipt --remove todo`.
     Tag {
-        #[arg(required = true)]
-        ids: Vec<i64>,
+        #[command(flatten)]
+        targets: Targets,
         #[arg(long, value_delimiter = ',')]
         add: Vec<String>,
         #[arg(long, value_delimiter = ',')]
@@ -70,8 +156,8 @@ pub enum Cmd {
     },
     /// Hide conversations from the inbox until a time (3h, 2d, 1w, RFC 3339, a date).
     Snooze {
-        #[arg(required = true)]
-        ids: Vec<i64>,
+        #[command(flatten)]
+        targets: Targets,
         #[arg(long, required_unless_present = "off")]
         until: Option<String>,
         /// Bring them back now.
@@ -95,14 +181,41 @@ pub enum Cmd {
         /// Waiting: your message is at least this many days old.
         #[arg(long, default_value_t = 3)]
         days: u32,
+        #[arg(long, short = 'n', default_value_t = 30)]
+        limit: usize,
     },
     /// Take conversations off the follow-up lists (--undo puts them back).
     Done {
-        #[arg(required = true)]
-        ids: Vec<i64>,
+        #[command(flatten)]
+        targets: Targets,
         #[arg(long)]
         undo: bool,
     },
+    /// Agent work grouped into changesets (newest first); with an id, its entries.
+    /// The user reviews and undoes them here or in the web app.
+    Changeset {
+        id: Option<i64>,
+        /// Undo the whole changeset (the user only).
+        #[arg(long)]
+        undo: bool,
+        #[arg(long, short = 'n', default_value_t = 20)]
+        limit: usize,
+    },
+    /// Run many actions in one call: JSON lines on stdin, one result line each. All of it is
+    /// one changeset. See `zack guide` for the operations.
+    #[command(
+        after_help = "Example (stdin):\n  {\"op\":\"move\",\"query\":\"in:inbox kind:list older:14d\",\"to\":\"archive\"}\n  {\"op\":\"tag\",\"ids\":[4211,4212],\"add\":[\"receipt\"]}\n  {\"op\":\"note\",\"id\":4211,\"text\":\"Ada wants a reply by Friday.\"}"
+    )]
+    Batch {
+        /// Validate and resolve every operation, change nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// The agent guide: conventions, the query language, bulk actions, batches.
+    Guide,
+    /// Custom inboxes in the sidebar: a project, company or topic across accounts.
+    #[command(subcommand)]
+    View(ViewCmd),
     /// What agents did; --undo <id> takes an entry back.
     Activity {
         #[arg(long)]
@@ -150,9 +263,16 @@ pub enum Cmd {
         #[arg(long, value_name = "MB")]
         budget: Option<u64>,
     },
-    /// Show a message (fetches the body if needed).
+    /// Show a message (fetches the body if needed). The text is digested: quoted replies,
+    /// signatures, legal disclaimers and list footers are cut (`cut` says what); --full shows all.
     Read {
         id: i64,
+        /// The whole text, nothing cut.
+        #[arg(long)]
+        full: bool,
+        /// At most this many characters of text (0: no limit).
+        #[arg(long, default_value_t = 0)]
+        max_chars: usize,
         /// Also mark it read on the server.
         #[arg(long)]
         mark_seen: bool,
@@ -162,8 +282,8 @@ pub enum Cmd {
     },
     /// Set or clear a flag: seen, flagged, answered, deleted, draft.
     Flag {
-        #[arg(required = true)]
-        ids: Vec<i64>,
+        #[command(flatten)]
+        targets: Targets,
         #[arg(long, short)]
         flag: String,
         /// Clear instead of set.
@@ -171,9 +291,12 @@ pub enum Cmd {
         off: bool,
     },
     /// Move messages to a folder (path or role: archive, trash, junk, ...).
+    #[command(
+        after_help = "Examples:\n  zack move 4211 4212 --to archive\n  zack move --query 'in:inbox kind:list older:14d' --to archive --dry-run"
+    )]
     Move {
-        #[arg(required = true)]
-        ids: Vec<i64>,
+        #[command(flatten)]
+        targets: Targets,
         #[arg(long)]
         to: String,
     },
@@ -207,6 +330,9 @@ pub enum Cmd {
         #[arg(long)]
         email: Option<String>,
     },
+    /// Development environment: simulated accounts and mail (use with --home / ZACK_HOME).
+    #[command(subcommand, hide = true)]
+    Dev(DevCmd),
     /// Print the agent skill (SKILL.md), or install it for Claude Code.
     Skill {
         /// Write it to ~/.claude/skills/zack/SKILL.md.
@@ -237,6 +363,94 @@ pub struct ServeArgs {
     /// Start in the background and return (logs go to zack.log next to the database).
     #[arg(long)]
     pub detach: bool,
+}
+
+/// Custom inboxes. A conversation is in a view when it matches the view's query or carries
+/// its tag (the view's id): agents file mail by tagging it, guided by the view's `--about`.
+#[derive(Subcommand)]
+pub enum ViewCmd {
+    /// Views with their counts, queries and descriptions.
+    List,
+    /// A view's conversations, newest first.
+    Show {
+        id: String,
+        #[arg(long, short)]
+        unread: bool,
+        #[arg(long, short = 'n', default_value_t = 25)]
+        limit: usize,
+    },
+    /// Create a view or change one (only the options given change).
+    #[command(
+        after_help = "Examples:\n  zack view set atlas --name 'Atlas project' --query 'atlas OR from:atlas-systems.example' \\\n      --about 'The Atlas integration: contract, sandbox, research collaboration'\n  zack view set receipts --query 'kind:automated (receipt OR order OR invoice)' --on-new tag,skip-inbox\n  zack tag 4211 --add atlas          # file a conversation into the view by hand (or as an agent)"
+    )]
+    Set {
+        id: String,
+        #[arg(long)]
+        name: Option<String>,
+        /// What belongs here automatically (the query language); '' removes it.
+        #[arg(long, short = 'q')]
+        query: Option<String>,
+        /// What belongs here, in plain language (agents tag matching mail with the view's id).
+        #[arg(long)]
+        about: Option<String>,
+        /// Only these accounts (repeatable; `all` resets).
+        #[arg(long, short)]
+        account: Vec<String>,
+        /// blue, violet, aqua, orange, magenta or lime.
+        #[arg(long)]
+        tone: Option<String>,
+        /// The rule for new mail matching the query: tag, skip-inbox, mark-read (comma-separated) or none.
+        #[arg(long, value_delimiter = ',')]
+        on_new: Vec<String>,
+    },
+    /// Remove a view (its tag stays on conversations).
+    Rm { id: String },
+    /// Run a view's rule on mail already in the inboxes.
+    Apply {
+        id: String,
+        #[arg(long)]
+        dry_run: bool,
+    },
+}
+
+/// Simulated accounts for development and benchmarks. Run them in a separate profile:
+/// `zack --home /tmp/zack-dev dev seed`.
+#[derive(Subcommand)]
+pub enum DevCmd {
+    /// Create simulated accounts full of synthetic mail, then sync them.
+    Seed {
+        /// Messages per account (roughly).
+        #[arg(long, short = 'n', default_value_t = 600)]
+        messages: usize,
+        /// Number of accounts (1-4).
+        #[arg(long, default_value_t = 3)]
+        accounts: usize,
+        /// Spread mail over this many days.
+        #[arg(long, default_value_t = 90)]
+        days: u32,
+        /// Random seed (same seed, same mail).
+        #[arg(long, default_value_t = 7)]
+        seed: u64,
+        /// Simulated network round trip per server operation, in ms.
+        #[arg(long, default_value_t = 0)]
+        latency: u32,
+        /// Don't sync after seeding.
+        #[arg(long)]
+        no_sync: bool,
+    },
+    /// Deliver new mail into the simulated inboxes now.
+    Deliver {
+        #[arg(long, short = 'n', default_value_t = 5)]
+        count: usize,
+        #[arg(long)]
+        seed: Option<u64>,
+    },
+    /// Set the simulated round trip (ms) of all simulated accounts.
+    Latency { ms: u32 },
+    /// Mailboxes and message counts in the simulation.
+    Status,
+    /// Remove the simulated accounts, their local data and the simulation.
+    Reset,
 }
 
 #[derive(Subcommand)]

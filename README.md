@@ -89,6 +89,41 @@ HTTPS port.
 `zack skill --install` installs the [Claude skill](skills/zack/SKILL.md) that teaches agents
 how to onboard people and work their mail safely (agents never handle passwords).
 
+### The CLI is the agent interface
+
+Agents work best through the CLI (`zack guide` prints the one-page manual):
+
+- **Lean output**: JSON when piped, with compact rows (`from` as "Name <addr>", flags as
+  booleans only when set); `--format tsv|jsonl|ids` and `--fields` for less.
+- **Digested mail**: `zack read` and `zack thread --bodies` cut quoted replies, signatures,
+  disclaimers and list footers, and say what they cut.
+- **One query language** for search, counts and bulk actions: `in:inbox is:unread kind:list
+  older:14d from:… tag:…`; every command that changes mail takes ids, `-` (stdin) or `--query`,
+  with `--dry-run`.
+- **Few calls**: `zack brief` (everything new in one call), `zack changes --since <cursor>`
+  (only what changed, optionally waiting), `zack count --by`, `zack batch` (many operations
+  in one call).
+- **Fast**: with `zack serve` running, CLI calls run inside it (warm sessions, no start-up).
+
+Measured on simulated mail (`scripts/bench.py`, see [docs/agent-toolset.md](docs/agent-toolset.md)):
+a typical session needs 6 calls and ~4k tokens of output instead of 13 calls and ~200k, and runs 2.3× faster on a 40 ms link.
+
+### Changesets and custom inboxes
+
+Everything an agent changes is grouped into **changesets** (one per call, batch or named run):
+the sidebar's *Agent activity* shows each as a readable diff (what moved where, tags added and
+removed, notes, drafts) and undoes it whole or in parts. Conversations an agent touched carry a
+marker.
+
+**Views** are custom inboxes in the sidebar: a project, a company or a topic across accounts,
+defined by a query and/or a tag, with a plain-language description agents read when they file
+mail, and an optional rule for new mail (tag it, skip the inbox, mark it read). Build them with
+an agent or in the UI:
+
+```sh
+zack view set atlas --name "Atlas project" --query 'atlas OR from:atlas-systems.example'   --about "The Atlas integration: contract, sandbox, research collaboration"
+```
+
 ### MCP
 
 ```sh
@@ -137,6 +172,7 @@ crates/
   mime     RFC 5322/MIME parsing (mail-parser), HTML→text
   store    SQLite + FTS5 index, drafts/outbox
   imap     IMAP connector (async-imap, rustls)
+  sim      simulated mail server for development and benchmarks
   smtp     SMTP transport (lettre)
   engine   orchestration: accounts, secrets, sync, policy, compose/send
   mcp      MCP server (rmcp)
@@ -154,6 +190,22 @@ Files live in the OS config/data dirs (`zack paths`), or all in `$ZACK_HOME`.
 `ZACK_SECRET_<ACCOUNT>` overrides the keychain for headless use; `ZACK_LOG=debug` for logs.
 
 ## Development
+
+Develop and measure against simulated accounts, never your own mail:
+
+```sh
+export ZACK_HOME=/tmp/zack-dev       # a separate profile (PowerShell: $env:ZACK_HOME=...)
+zack dev seed                        # 3 simulated accounts, ~1,800 realistic messages, synced
+zack serve                           # the web app on the simulated data
+zack dev deliver -n 10               # new mail arrives (push, rules and `changes` react)
+zack dev latency 40                  # simulate a 40 ms round trip per server operation
+zack dev reset                       # start over
+python scripts/bench.py --variant lean --latency 40 --serve   # latency and output size
+```
+
+The `sim` backend (crates/sim) is a mail server in a local SQLite file with IMAP semantics
+(UIDs, flags, folders, moves, delivery between simulated accounts). `zack dev seed` refuses a
+profile with real accounts.
 
 ```sh
 cargo t                      # all Rust tests (~2s warm)

@@ -38,6 +38,7 @@ import {
   ReplyIcon,
   Trash2Icon,
 } from "./icons";
+import { AgentTrail } from "./activity";
 import { useEffect, useRef, useState } from "react";
 import { type MessageDetail, api } from "./api";
 import { addressList, fileSize, fullDate, who } from "./format";
@@ -93,6 +94,7 @@ export function Reader() {
               {fullDate(m.date)}
             </time>
           </div>
+          <AgentTrail id={m.id} touched={m.touched} />
           <ThreadPanel id={m.id} />
           {(m.thread_size ?? 1) > 1 && <Conversation id={m.id} current={m.id} />}
           {m.attachments?.length ? <Attachments m={m} /> : null}

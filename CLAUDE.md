@@ -1,10 +1,12 @@
 # zack: notes for agents working on this repo
 
-- Workspace of small crates under `crates/`; dependency direction: core ← mime ← store ← {imap, smtp} ← engine ← {mcp, cli}. Keep `core` dependency-light.
+- Workspace of small crates under `crates/`; dependency direction: core ← mime ← store ← {imap, smtp, sim} ← engine ← {mcp, cli}. Keep `core` dependency-light.
 - All behaviour and policy go in `engine`; `cli` and `mcp` are thin. Agent permission checks: `Engine::permits` / `send_draft(.., Actor::Agent)`.
 - New protocol: implement `zack_core::source::{MailSource, MailTransport}` in a new crate, add a variant to `engine/src/backend.rs` and `core::config::Backend`.
 - Fast loop: `cargo t` (tests), `cargo c` (clippy -D warnings), `cargo fmt`. Test a single crate with `cargo test -q -p zack-store`.
-- Use `ZACK_HOME=<tmpdir>` when running the binary so real config/keychain stay untouched.
+- Use `ZACK_HOME=<tmpdir>` when running the binary so real config/keychain stay untouched. `zack dev seed` fills such a profile with simulated accounts and mail (crates/sim); `zack dev deliver` adds new mail, `zack dev latency <ms>` simulates a slow server. Never develop or benchmark on real accounts.
+- Agent toolset: the CLI is the agent interface (MCP is secondary). Keep output lean (`cli/src/output.rs` projects message rows), keep `cli/src/guide.md` (`zack guide`) and the skill in sync with the commands, and measure changes with `scripts/bench.py` (docs/agent-toolset.md has the numbers).
+- Agent and rule actions are grouped into changesets (`Engine::in_changeset`; one per CLI call, batch or `ZACK_CHANGESET` run). Log with `detail` items (`thread_item`) so the UI can show a readable diff.
 - Never put credentials in config or tests; secrets go through `Secrets` (keychain, or `ZACK_SECRET_<ID>`).
 - Frontend: `web/` (React 19, zon/ui, Tailwind 4, Vite 8, TypeScript 7). Read `.claude/skills/zon-ui/SKILL.md` before UI work; follow its rules (tokens, materials, one primary, Licht for headings, Geist is our body font via `--font-body`).
 - Web loop: `pnpm --dir web build` then refresh (debug `zack serve` reads `web/dist` from disk), or `pnpm --dir web dev` against a running `zack serve`. Check with `pnpm --dir web check`.

@@ -4,6 +4,7 @@ use rusqlite::{OptionalExtension, Row, params_from_iter, types::Value};
 use zack_core::Result;
 use zack_core::model::{Address, Flags, Folder, FolderRole, MessageDetail, MessageSummary, rfc3339};
 
+use crate::agentic::MACHINE_SENDER;
 use crate::{Store, se};
 
 #[derive(Debug, Clone, Default)]
@@ -21,6 +22,27 @@ pub struct ListQuery {
     pub tag: Option<String>,
     /// Only conversations snoozed right now (otherwise the inbox hides them).
     pub snoozed: bool,
+    /// Any of these accounts (in addition to `account`).
+    pub accounts: Vec<String>,
+    /// Any of these folders (paths or roles), in addition to `folder`.
+    pub folders: Vec<String>,
+    /// Only read messages.
+    pub read: bool,
+    pub has_attachment: bool,
+    /// `personal`, `list`, `automated`: any of `kinds`, none of `not_kinds`.
+    pub kinds: Vec<String>,
+    pub not_kinds: Vec<String>,
+    /// Conversations with none of these tags.
+    pub not_tags: Vec<String>,
+    /// Unix seconds: sent before / after.
+    pub before: Option<i64>,
+    pub after: Option<i64>,
+    /// The sender is (not) someone you have written to.
+    pub known: Option<bool>,
+    /// Folders (paths or roles) to leave out.
+    pub not_folders: Vec<String>,
+    /// Only these messages (a custom inbox's members).
+    pub ids: Option<Vec<i64>>,
 }
 
 const SUMMARY_COLS: &str = "m.id, f.account, f.path, m.subject, m.from_json, m.to_json, m.date,
@@ -29,7 +51,29 @@ const SUMMARY_COLS: &str = "m.id, f.account, f.path, m.subject, m.from_json, m.t
        WHERE tt.account = f.account AND tt.thread_key = m.thread_key),
      (SELECT s.note IS NOT NULL FROM thread_state s WHERE s.account = f.account AND s.thread_key = m.thread_key),
      (SELECT s.snooze_until FROM thread_state s WHERE s.account = f.account AND s.thread_key = m.thread_key
-       AND s.snooze_until > unixepoch())";
+       AND s.snooze_until > unixepoch()),
+     COALESCE(m.kind, CASE WHEN m.unsubscribe IS NOT NULL THEN 'list'
+                           WHEN m.bulk = 1 OR KIND_MACHINE THEN 'automated' ELSE 'personal' END),
+     EXISTS (SELECT 1 FROM contacts c WHERE c.account = f.account
+             AND c.email = lower(json_extract(m.from_json, '$.email'))),
+     (SELECT t.actor || char(31) || t.at || char(31) || COALESCE(t.changeset, '') FROM agent_touch t
+       WHERE t.account = f.account AND t.thread_key = m.thread_key)";
+
+/// The message's kind as SQL (see `SUMMARY_COLS`).
+pub(crate) fn kind_sql() -> &'static str {
+    static KIND: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    KIND.get_or_init(|| {
+        format!(
+            "COALESCE(m.kind, CASE WHEN m.unsubscribe IS NOT NULL THEN 'list'
+                                   WHEN m.bulk = 1 OR {MACHINE_SENDER} THEN 'automated' ELSE 'personal' END)"
+        )
+    })
+}
+
+fn summary_cols() -> &'static str {
+    static COLS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    COLS.get_or_init(|| SUMMARY_COLS.replace("KIND_MACHINE", MACHINE_SENDER))
+}
 
 /// Snoozed right now (hidden from the inbox until then).
 const SNOOZED: &str = "EXISTS (SELECT 1 FROM thread_state s WHERE s.account = f.account
@@ -70,27 +114,95 @@ fn summary(r: &Row<'_>) -> rusqlite::Result<MessageSummary> {
             .unwrap_or_default(),
         note: r.get::<_, Option<bool>>(12)?.unwrap_or(false),
         snoozed_until: r.get::<_, Option<i64>>(13)?.map(rfc3339),
-        thread_size: r.get::<_, Option<u32>>(14)?.unwrap_or(0),
+        kind: r.get(14)?,
+        known: r.get(15)?,
+        touched: r.get::<_, Option<String>>(16)?.and_then(|t| {
+            let mut p = t.split('\u{1f}');
+            Some(zack_core::model::Touched {
+                by: p.next()?.to_string(),
+                at: rfc3339(p.next()?.parse().ok()?),
+                changeset: p.next().and_then(|c| c.parse().ok()),
+            })
+        }),
+        thread_size: r.get::<_, Option<u32>>(17)?.unwrap_or(0),
     })
 }
 
 impl Store {
     /// Build `WHERE` clauses shared by list and search.
     fn filters(&self, q: &ListQuery, sql: &mut String, args: &mut Vec<Value>) -> Result<bool> {
-        if let Some(acc) = &q.account {
-            sql.push_str(" AND f.account = ?");
-            args.push(Value::Text(acc.clone()));
+        if let Some(ids) = &q.ids {
+            if ids.is_empty() {
+                return Ok(false);
+            }
+            let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+            sql.push_str(&format!(" AND m.id IN ({list})"));
         }
-        if let Some(folder) = &q.folder {
-            let ids = self.resolve_folders(q.account.as_deref(), folder)?;
+        let accounts: Vec<&String> = q.account.iter().chain(&q.accounts).collect();
+        if !accounts.is_empty() {
+            sql.push_str(&format!(" AND f.account IN ({})", vec!["?"; accounts.len()].join(",")));
+            args.extend(accounts.iter().map(|a| Value::Text((*a).clone())));
+        }
+        let folders: Vec<&String> = q.folder.iter().chain(&q.folders).collect();
+        if !folders.is_empty() {
+            let mut ids = vec![];
+            for folder in &folders {
+                ids.extend(self.resolve_folders(q.account.as_deref(), folder)?);
+            }
             if ids.is_empty() {
                 return Ok(false);
             }
             let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
             sql.push_str(&format!(" AND m.folder_id IN ({list})"));
         }
+        for folder in &q.not_folders {
+            let ids = self.resolve_folders(q.account.as_deref(), folder)?;
+            if !ids.is_empty() {
+                let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+                sql.push_str(&format!(" AND m.folder_id NOT IN ({list})"));
+            }
+        }
         if q.unread {
             sql.push_str(" AND (m.flags & 1) = 0");
+        }
+        if q.read {
+            sql.push_str(" AND (m.flags & 1) != 0");
+        }
+        if q.has_attachment {
+            sql.push_str(" AND m.has_attachments = 1");
+        }
+        if !q.kinds.is_empty() || !q.not_kinds.is_empty() {
+            let kind = kind_sql();
+            if !q.kinds.is_empty() {
+                sql.push_str(&format!(" AND {kind} IN ({})", vec!["?"; q.kinds.len()].join(",")));
+                args.extend(q.kinds.iter().map(|k| Value::Text(k.clone())));
+            }
+            if !q.not_kinds.is_empty() {
+                sql.push_str(&format!(" AND {kind} NOT IN ({})", vec!["?"; q.not_kinds.len()].join(",")));
+                args.extend(q.not_kinds.iter().map(|k| Value::Text(k.clone())));
+            }
+        }
+        if let Some(b) = q.before {
+            sql.push_str(" AND m.date < ?");
+            args.push(Value::Integer(b));
+        }
+        if let Some(a) = q.after {
+            sql.push_str(" AND m.date >= ?");
+            args.push(Value::Integer(a));
+        }
+        if let Some(k) = q.known {
+            sql.push_str(if k { " AND " } else { " AND NOT " });
+            sql.push_str(
+                "EXISTS (SELECT 1 FROM contacts c WHERE c.account = f.account
+                 AND c.email = lower(json_extract(m.from_json, '$.email')))",
+            );
+        }
+        for tag in &q.not_tags {
+            sql.push_str(
+                " AND NOT EXISTS (SELECT 1 FROM thread_tags tt WHERE tt.account = f.account
+                   AND tt.thread_key = m.thread_key AND tt.tag = ?)",
+            );
+            args.push(Value::Text(tag.clone()));
         }
         if q.flagged {
             sql.push_str(" AND (m.flags & 4) != 0");
@@ -130,6 +242,7 @@ impl Store {
     }
 
     pub fn list(&self, q: &ListQuery) -> Result<Vec<MessageSummary>> {
+        let cols = summary_cols();
         let mut filter = String::new();
         let mut args = Vec::new();
         if !self.filters(q, &mut filter, &mut args)? {
@@ -138,7 +251,7 @@ impl Store {
         let mut sql = if q.threads {
             // Newest message of each conversation that has one in the filtered set.
             format!(
-                "SELECT {SUMMARY_COLS}, {THREAD_SIZE} FROM messages m JOIN folders f ON f.id = m.folder_id
+                "SELECT {cols}, {THREAD_SIZE} FROM messages m JOIN folders f ON f.id = m.folder_id
                  WHERE m.id IN (
                    SELECT id FROM (
                      SELECT m.id, ROW_NUMBER() OVER (PARTITION BY m.thread_key ORDER BY m.date DESC, m.id DESC) rn
@@ -146,7 +259,7 @@ impl Store {
                    ) WHERE rn = 1)"
             )
         } else {
-            format!("SELECT {SUMMARY_COLS}, NULL FROM messages m JOIN folders f ON f.id = m.folder_id WHERE 1 {filter}")
+            format!("SELECT {cols}, NULL FROM messages m JOIN folders f ON f.id = m.folder_id WHERE 1 {filter}")
         };
         // In the inbox, a conversation back from snooze sorts by when it came back.
         let order = if q.folder.as_deref().is_some_and(|f| f.eq_ignore_ascii_case("inbox")) {
@@ -167,8 +280,9 @@ impl Store {
         let Some(fts) = fts_query(text) else {
             return self.list(q);
         };
+        let cols = summary_cols();
         let mut sql = format!(
-            "SELECT {SUMMARY_COLS}, NULL FROM fts JOIN messages m ON m.id = fts.rowid
+            "SELECT {cols}, NULL FROM fts JOIN messages m ON m.id = fts.rowid
              JOIN folders f ON f.id = m.folder_id WHERE fts MATCH ?"
         );
         let mut args = vec![Value::Text(fts)];
@@ -179,6 +293,83 @@ impl Store {
         args.push(Value::Integer(limit(q.limit)));
         args.push(Value::Integer(q.offset as i64));
         self.run(&sql, args)
+    }
+
+    /// Ids of every message matching (newest first, at most `cap`): what bulk actions act on.
+    pub fn select_ids(&self, text: &str, q: &ListQuery, cap: usize) -> Result<Vec<i64>> {
+        let (mut sql, mut args) = match fts_query(text) {
+            Some(fts) => (
+                "SELECT m.id FROM fts JOIN messages m ON m.id = fts.rowid JOIN folders f ON f.id = m.folder_id
+                 WHERE fts MATCH ?"
+                    .to_string(),
+                vec![Value::Text(fts)],
+            ),
+            None => ("SELECT m.id FROM messages m JOIN folders f ON f.id = m.folder_id WHERE 1".to_string(), vec![]),
+        };
+        if !self.filters(q, &mut sql, &mut args)? {
+            return Ok(vec![]);
+        }
+        sql.push_str(" ORDER BY m.date DESC, m.id DESC LIMIT ?");
+        args.push(Value::Integer(cap as i64));
+        let mut st = self.conn.prepare_cached(&sql).map_err(se)?;
+        st.query_map(params_from_iter(args), |r| r.get(0)).map_err(se)?.collect::<rusqlite::Result<_>>().map_err(se)
+    }
+
+    /// How many messages match, optionally grouped (`from`, `kind`, `account`, `folder`, `tag`,
+    /// `day`, `thread`). Returns (group, messages, unread), largest first.
+    pub fn count(&self, text: &str, q: &ListQuery, by: Option<&str>, limit: usize) -> Result<Vec<(String, i64, i64)>> {
+        let group = match by {
+            None => "'all'".to_string(),
+            Some("from") => "lower(json_extract(m.from_json, '$.email'))".into(),
+            Some("kind") => kind_sql().to_string(),
+            Some("account") => "f.account".into(),
+            Some("folder") => "f.account || ':' || f.path".into(),
+            Some("day") => "date(m.date, 'unixepoch')".into(),
+            Some("tag") => "COALESCE(tt.tag, '(none)')".into(),
+            Some(other) => {
+                return Err(zack_core::Error::config(format!(
+                    "can't group by {other:?}: use from, kind, account, folder, tag or day"
+                )));
+            }
+        };
+        let tag_join = if by == Some("tag") {
+            " LEFT JOIN thread_tags tt ON tt.account = f.account AND tt.thread_key = m.thread_key"
+        } else {
+            ""
+        };
+        let (mut sql, mut args) = match fts_query(text) {
+            Some(fts) => (
+                format!(
+                    "SELECT {group}, COUNT(*), SUM((m.flags & 1) = 0) FROM fts JOIN messages m ON m.id = fts.rowid
+                     JOIN folders f ON f.id = m.folder_id{tag_join} WHERE fts MATCH ?"
+                ),
+                vec![Value::Text(fts)],
+            ),
+            None => (
+                format!(
+                    "SELECT {group}, COUNT(*), SUM((m.flags & 1) = 0) FROM messages m
+                     JOIN folders f ON f.id = m.folder_id{tag_join} WHERE 1"
+                ),
+                vec![],
+            ),
+        };
+        if !self.filters(q, &mut sql, &mut args)? {
+            return Ok(if by.is_none() { vec![("all".into(), 0, 0)] } else { vec![] });
+        }
+        sql.push_str(" GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ?");
+        args.push(Value::Integer(limit.max(1) as i64));
+        let mut st = self.conn.prepare_cached(&sql).map_err(se)?;
+        let rows: Vec<(Option<String>, i64, Option<i64>)> = st
+            .query_map(params_from_iter(args), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(se)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(se)?;
+        let mut out: Vec<(String, i64, i64)> =
+            rows.into_iter().map(|(g, n, u)| (g.unwrap_or_else(|| "(none)".into()), n, u.unwrap_or(0))).collect();
+        if by.is_none() && out.is_empty() {
+            out.push(("all".into(), 0, 0));
+        }
+        Ok(out)
     }
 
     fn run(&self, sql: &str, args: Vec<Value>) -> Result<Vec<MessageSummary>> {
@@ -213,16 +404,18 @@ impl Store {
     }
 
     pub fn summary(&self, id: i64) -> Result<Option<MessageSummary>> {
+        let cols = summary_cols();
         let sql = format!(
-            "SELECT {SUMMARY_COLS}, {THREAD_SIZE} FROM messages m JOIN folders f ON f.id = m.folder_id WHERE m.id = ?1"
+            "SELECT {cols}, {THREAD_SIZE} FROM messages m JOIN folders f ON f.id = m.folder_id WHERE m.id = ?1"
         );
-        self.conn.query_row(&sql, [id], summary).optional().map_err(se)
+        self.conn.prepare_cached(&sql).map_err(se)?.query_row([id], summary).optional().map_err(se)
     }
 
     /// The whole conversation `id` belongs to (same account, any folder), oldest first.
     pub fn thread(&self, id: i64) -> Result<Vec<MessageSummary>> {
+        let cols = summary_cols();
         let sql = format!(
-            "SELECT {SUMMARY_COLS}, NULL FROM messages m JOIN folders f ON f.id = m.folder_id
+            "SELECT {cols}, NULL FROM messages m JOIN folders f ON f.id = m.folder_id
              WHERE m.thread_key = (SELECT thread_key FROM messages WHERE id = ?1)
                AND f.account = (SELECT f2.account FROM messages m2 JOIN folders f2 ON f2.id = m2.folder_id WHERE m2.id = ?1)
                {NOT_A_COPY}
@@ -304,4 +497,110 @@ pub(crate) fn fts_query(input: &str) -> Option<String> {
         parts.pop();
     }
     (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// Turn a query into filters and full-text terms. Operators:
+///
+/// - `in:inbox` (folder path or role), `-in:junk`, `account:work` (repeat for several)
+/// - `is:unread`, `is:read`, `is:flagged`, `is:snoozed`, `has:attachment`
+/// - `kind:list|automated|personal` (also `-kind:list`), `tag:receipt`, `-tag:done`
+/// - `known:yes|no` (you have written to the sender)
+/// - `older:30d`, `newer:2w` (m, h, d, w, y), `before:2026-12-01`, `after:2026-11-01`
+/// - `from:`, `to:`, `subject:`, `body:`, words, `OR` go to full-text search
+///
+/// Returns the query (on top of `base`) and the full-text part. Unknown operators are errors,
+/// so typos don't silently match everything.
+pub fn parse_query(input: &str, base: ListQuery, now: i64) -> Result<(ListQuery, String)> {
+    let mut q = base;
+    let mut text: Vec<String> = vec![];
+    let bad = |m: String| zack_core::Error::config(m);
+    for tok in input.split_whitespace() {
+        let (neg, body) = match tok.strip_prefix('-') {
+            Some(rest) if rest.contains(':') => (true, rest),
+            _ => (false, tok),
+        };
+        let Some((key, val)) = body.split_once(':') else {
+            text.push(tok.to_string());
+            continue;
+        };
+        let key_l = key.to_ascii_lowercase();
+        if val.is_empty() || val.starts_with("//") || !key.chars().all(|c| c.is_ascii_alphabetic()) {
+            text.push(tok.to_string());
+            continue;
+        }
+        let v = val.to_ascii_lowercase();
+        match (key_l.as_str(), neg) {
+            ("from" | "to" | "cc" | "subject" | "body", false) => text.push(tok.to_string()),
+            ("in" | "folder", false) => q.folders.push(val.to_string()),
+            ("in" | "folder", true) => q.not_folders.push(val.to_string()),
+            ("account" | "acc", false) => q.accounts.push(val.to_string()),
+            ("is", false) => match v.as_str() {
+                "unread" | "new" => q.unread = true,
+                "read" | "seen" => q.read = true,
+                "flagged" | "starred" => q.flagged = true,
+                "snoozed" => q.snoozed = true,
+                _ => return Err(bad(format!("unknown is:{v} (unread, read, flagged, snoozed)"))),
+            },
+            ("is", true) => match v.as_str() {
+                "unread" | "new" => q.read = true,
+                "read" | "seen" => q.unread = true,
+                _ => return Err(bad(format!("-is:{v} is not supported (use is:read / is:unread)"))),
+            },
+            ("has", false) => match v.as_str() {
+                "attachment" | "attachments" | "file" | "files" => q.has_attachment = true,
+                _ => return Err(bad(format!("unknown has:{v} (attachment)"))),
+            },
+            ("kind", n) => {
+                let k = match v.as_str() {
+                    "list" | "lists" | "newsletter" | "newsletters" => "list",
+                    "automated" | "auto" | "notification" | "notifications" | "robot" => "automated",
+                    "personal" | "person" | "human" => "personal",
+                    _ => return Err(bad(format!("unknown kind:{v} (personal, list, automated)"))),
+                };
+                if n { q.not_kinds.push(k.into()) } else { q.kinds.push(k.into()) }
+            }
+            ("tag", false) => {
+                if q.tag.is_none() {
+                    q.tag = Some(v)
+                } else {
+                    return Err(bad("one tag: per query (use -tag: to exclude)".into()));
+                }
+            }
+            ("tag", true) => q.not_tags.push(v),
+            ("known", false) => {
+                q.known = Some(matches!(v.as_str(), "yes" | "true" | "1"));
+            }
+            ("older" | "newer", false) => {
+                let secs = duration(&v).ok_or_else(|| bad(format!("can't read {tok:?}: use e.g. 30d, 2w, 6h, 1y")))?;
+                if key_l == "older" { q.before = Some(now - secs) } else { q.after = Some(now - secs) }
+            }
+            ("before" | "after", false) => {
+                let at = zack_core::model::parse_when(val, now)
+                    .filter(|_| val.len() >= 10)
+                    .ok_or_else(|| bad(format!("can't read {tok:?}: use a date like 2026-12-01")))?;
+                if key_l == "before" { q.before = Some(at) } else { q.after = Some(at) }
+            }
+            _ => {
+                return Err(bad(format!(
+                    "unknown operator {key}: (in, account, is, has, kind, tag, known, older, newer, before, after, from, to, subject, body)"
+                )));
+            }
+        }
+    }
+    Ok((q, text.join(" ")))
+}
+
+/// `30d` → seconds. Units: m (minutes), h, d, w, y.
+fn duration(s: &str) -> Option<i64> {
+    let unit = s.chars().last()?;
+    let n: i64 = s[..s.len() - unit.len_utf8()].parse().ok()?;
+    let mult = match unit {
+        'm' => 60,
+        'h' => 3600,
+        'd' => 86_400,
+        'w' => 604_800,
+        'y' => 365 * 86_400,
+        _ => return None,
+    };
+    (n > 0).then_some(n * mult)
 }

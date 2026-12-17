@@ -176,3 +176,99 @@ fn accounts_reorder_and_persist() {
     assert_eq!(ids(&e), ["c", "a", "b"], "saved");
     assert!(e.reorder_accounts(&["nope".into()]).is_err());
 }
+
+/// A profile with simulated accounts, synced.
+async fn sim_engine() -> (Engine, tempfile::TempDir) {
+    let (e, dir) = engine();
+    e.dev_seed(&SeedOptions { messages: 120, accounts: 2, ..Default::default() }, 0).unwrap();
+    for r in e.sync(None, &SyncOptions::default()).await.unwrap() {
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+    }
+    (e, dir)
+}
+
+#[tokio::test]
+async fn sim_bulk_move_is_one_changeset_and_undoes() {
+    let (e, _d) = sim_engine().await;
+    let base = Query::default();
+    let lists = e.select("in:inbox kind:list", base.clone(), Actor::Agent, 5000).unwrap();
+    assert!(!lists.is_empty());
+    let before = e.count("in:inbox kind:list", base.clone(), None, 10, Actor::Agent).unwrap()[0].1;
+
+    e.in_changeset("archive lists", None, e.move_as(&lists, "archive", Actor::Agent)).await.unwrap();
+    assert_eq!(e.count("in:inbox kind:list", base.clone(), None, 10, Actor::Agent).unwrap()[0].1, 0);
+
+    let sets = e.changesets(10, None).unwrap();
+    assert_eq!(sets.len(), 1, "one changeset for the whole call");
+    assert_eq!(sets[0].title, "archive lists");
+    let entries = e.changeset(sets[0].id).unwrap();
+    assert!(entries.iter().all(|a| a.action == "move" && a.detail.is_some()));
+
+    let (n, errors) = e.undo_changeset(sets[0].id).await.unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(n, entries.len());
+    assert_eq!(e.count("in:inbox kind:list", base, None, 10, Actor::Agent).unwrap()[0].1, before);
+}
+
+#[tokio::test]
+async fn sim_view_rule_files_new_mail() {
+    let (e, _d) = sim_engine().await;
+    let v = zack_core::config::View {
+        id: "ci".into(),
+        name: "CI".into(),
+        query: Some("from:forge-ci.example".into()),
+        on_new: zack_core::config::ViewHook { tag: true, skip_inbox: true, mark_read: false },
+        ..Default::default()
+    };
+    e.save_view(v, Actor::Agent).unwrap();
+    // Mail from before the rule existed stays where it is.
+    let ci_inbox =
+        |e: &Engine| e.count("in:inbox from:forge-ci.example", Query::default(), None, 1, Actor::Human).unwrap()[0].1;
+    let old = ci_inbox(&e);
+
+    let path = e.sim_path();
+    let server = zack_sim::SimServer::open(&path).unwrap();
+    let me = e.accounts()[0].email.clone();
+    let raw = b"From: Forge CI <builds@forge-ci.example>\r\nTo: x\r\nSubject: Build failed: main\r\nMessage-ID: <ci-1@x>\r\n\r\nred";
+    server.append(&me, "INBOX", raw, Default::default(), crate::now()).unwrap();
+    e.sync(None, &SyncOptions::default()).await.unwrap();
+
+    assert_eq!(ci_inbox(&e), old, "the new build mail skipped the inbox");
+    let in_view = e.view_messages("ci", Query { limit: 500, ..Default::default() }, Actor::Human).unwrap();
+    assert!(in_view.iter().any(|m| m.subject == "Build failed: main" && m.tags.contains(&"ci".to_string())));
+    let sets = e.changesets(10, None).unwrap();
+    assert!(sets.iter().any(|c| c.actor == "rule" && c.title.contains("CI")));
+}
+
+#[tokio::test]
+async fn sim_changes_feed_and_digest() {
+    let (e, _d) = sim_engine().await;
+    let cursor = e.change_cursor().unwrap();
+    let thread = e
+        .query("in:inbox kind:personal", Query { limit: 200, threads: true, ..Default::default() }, Actor::Agent)
+        .unwrap();
+    let longest = thread.iter().max_by_key(|m| m.thread_size).unwrap();
+    let digests = e.thread_digest(longest.id, 0, Actor::Agent).await.unwrap();
+    assert_eq!(digests.len() as u32, longest.thread_size.max(1));
+    if digests.len() > 1 {
+        assert!(digests.iter().skip(1).all(|d| !d.text.contains("\n> ")), "quotes are cut");
+    }
+    e.set_flags_as(&[longest.id], Flags::FLAGGED, true, Actor::Agent).await.unwrap();
+    let feed = e.changes(cursor, 100, None, Actor::Agent).await.unwrap();
+    assert_eq!(feed.flags.len(), 1);
+    assert!(feed.cursor > cursor);
+    let again = e.changes(feed.cursor, 100, None, Actor::Agent).await.unwrap();
+    assert!(again.flags.is_empty() && again.new.is_empty());
+}
+
+#[tokio::test]
+async fn agents_only_see_readable_accounts_in_queries() {
+    let (e, _d) = sim_engine().await;
+    let hidden = e.accounts()[1].id.clone();
+    let mut a = e.account(&hidden).unwrap();
+    a.agent.read = false;
+    e.save_account(a, None).unwrap();
+    let rows = e.query("in:inbox", Query { limit: 1000, ..Default::default() }, Actor::Agent).unwrap();
+    assert!(!rows.is_empty() && rows.iter().all(|m| m.account != hidden));
+    assert!(e.query(&format!("account:{hidden}"), Query::default(), Actor::Agent).is_err());
+}

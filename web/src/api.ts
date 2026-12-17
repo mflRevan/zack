@@ -27,6 +27,12 @@ export interface MessageSummary {
   /** The conversation has a note. */
   note?: boolean;
   snoozed_until?: string;
+  /** personal (written by a person), list (newsletters) or automated (notifications, receipts). */
+  kind?: "personal" | "list" | "automated";
+  /** You have written to the sender before. */
+  known?: boolean;
+  /** The latest agent or rule action on the conversation. */
+  touched?: { by: "agent" | "rule"; at: string; changeset?: number };
 }
 
 export interface ThreadState {
@@ -52,6 +58,63 @@ export interface Activity {
   summary: string;
   can_undo: boolean;
   undone_at?: string;
+  changeset?: number;
+  /** What it touched: conversations, plus per-action specifics. */
+  detail?: ActivityItem[];
+}
+
+/** One thing an activity entry touched. */
+export interface ActivityItem {
+  account?: string;
+  thread?: string;
+  subject?: string;
+  from?: string;
+  /** A current message of the conversation, to open it. */
+  id?: number;
+  added?: string[];
+  removed?: string[];
+  note?: string | null;
+  previous?: string | null;
+  until?: string | null;
+  draft?: number;
+  to?: string[];
+  view?: string;
+  name?: string;
+  query?: string | null;
+  about?: string | null;
+  sender?: string;
+  reason?: string | null;
+}
+
+/** Agent (or rule) work grouped into a unit the user reviews and undoes together. */
+export interface Changeset {
+  id: number;
+  at: string;
+  actor: "agent" | "rule" | string;
+  title: string;
+  name?: string;
+  entries: number;
+  undoable: number;
+  undone: number;
+  accounts: string[];
+  actions: [string, number][];
+  updated: string;
+}
+
+/** A custom inbox: mail matching its query, or tagged with its id. */
+export interface ViewDef {
+  id: string;
+  name: string;
+  about?: string;
+  query?: string;
+  accounts?: string[];
+  tone?: string;
+  on_new?: { tag?: boolean; skip_inbox?: boolean; mark_read?: boolean };
+}
+
+export interface ViewInfo extends ViewDef {
+  conversations: number;
+  unread: number;
 }
 
 export interface Sender {
@@ -273,6 +336,10 @@ export interface ListParams {
   snoozed?: boolean;
   /** A follow-up list instead of a folder. */
   followups?: "needs_reply" | "waiting";
+  /** A custom inbox's mail. */
+  /** Only these accounts (comma-separated). */
+  accounts?: string;
+  view?: string;
   limit?: number;
   offset?: number;
 }
@@ -347,6 +414,17 @@ export const api = {
   tags: () => req<{ tags: TagCount[] }>("/tags").then((r) => r.tags),
   activity: () => req<{ activity: Activity[] }>("/activity").then((r) => r.activity),
   undo: (id: number) => post(`/activity/${id}/undo`, {}),
+  changesets: (before?: number, limit = 40) =>
+    req<{ changesets: Changeset[] }>(`/changesets${qs({ before, limit })}`).then((r) => r.changesets),
+  changeset: (id: number) => req<{ entries: Activity[] }>(`/changesets/${id}`).then((r) => r.entries),
+  undoChangeset: (id: number) => post<{ undone: number; errors: string[] }>(`/changesets/${id}/undo`, {}),
+  threadActivity: (id: number) => req<{ activity: Activity[] }>(`/messages/${id}/activity`).then((r) => r.activity),
+  views: () => req<{ views: ViewInfo[] }>("/views").then((r) => r.views),
+  saveView: (id: string, v: ViewDef) =>
+    req<{ view: ViewDef }>(`/views/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(v) }).then((r) => r.view),
+  removeView: (id: string) => req(`/views/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  applyView: (id: string, dry_run: boolean) =>
+    post<{ count: number }>(`/views/${encodeURIComponent(id)}/apply${qs({ dry_run })}`, {}).then((r) => r.count),
   instructions: () => req<{ instructions: string }>("/instructions").then((r) => r.instructions),
   setInstructions: (instructions: string) =>
     req<{ instructions: string }>("/instructions", { method: "PUT", body: JSON.stringify({ instructions }) }),

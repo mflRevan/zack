@@ -26,13 +26,34 @@ pub async fn serve(engine: Arc<Engine>, a: ServeArgs) -> Result<()> {
         eprintln!("zack web UI: http://localhost:{port}/");
         return Ok(());
     }
+    let handler_engine = engine.clone();
+    let cli: zack_web::CliHandler = Arc::new(move |req: serde_json::Value| {
+        let engine = handler_engine.clone();
+        Box::pin(async move {
+            let res = match serde_json::from_value::<crate::forward::CliRequest>(req) {
+                Ok(req) => crate::forward::handle(engine, req).await,
+                Err(e) => crate::forward::CliResponse {
+                    code: 2,
+                    stdout: format!(
+                        "bad request: {e}
+"
+                    ),
+                },
+            };
+            serde_json::to_value(res).unwrap_or_default()
+        })
+    });
     let opts = zack_web::ServeOptions {
         overrides: zack_web::Overrides { port: a.port, lan: a.lan },
         token: a.token,
         sync_every: Duration::from_secs(a.sync_every.max(15)),
+        cli: Some(cli),
     };
     let open = a.open;
+    let mut registration = None;
+    let reg_engine = engine.clone();
     zack_web::serve(engine, opts, |status, token| {
+        registration = Some(crate::forward::register(&reg_engine, status.port));
         eprintln!("zack web UI: {}", status.local_url);
         print_remote(status, Some(token));
         for p in &status.problems {

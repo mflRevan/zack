@@ -1,12 +1,13 @@
 import { type InfiniteData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@zonsh/ui";
 import { createContext, useContext } from "react";
-import { type Account, type Compose, type Flag, type ListParams, type MessageSummary, api } from "./api";
+import { type Account, type Compose, type Flag, type ListParams, type MessageSummary, type ViewInfo, api } from "./api";
 import { type Tone, toneFor } from "./format";
 
 export type View =
   | { kind: "mail"; id: string; title: string; params: ListParams }
-  | { kind: "drafts"; id: "drafts"; title: string };
+  | { kind: "drafts"; id: "drafts"; title: string }
+  | { kind: "activity"; id: "activity"; title: string };
 
 export const mailboxes = {
   inbox: { kind: "mail", id: "inbox", title: "Inbox", params: { folder: "inbox" } },
@@ -20,7 +21,21 @@ export const mailboxes = {
   needs: { kind: "mail", id: "needs", title: "Needs reply", params: { followups: "needs_reply" } },
   waiting: { kind: "mail", id: "waiting", title: "Waiting", params: { followups: "waiting" } },
   snoozed: { kind: "mail", id: "snoozed", title: "Snoozed", params: { snoozed: true, threads: true } },
+  activity: { kind: "activity", id: "activity", title: "Agent activity" },
 } satisfies Record<string, View>;
+
+/** A custom inbox as a mailbox view. */
+export const customView = (v: { id: string; name: string }): View => ({
+  kind: "mail",
+  id: `view:${v.id}`,
+  title: v.name || v.id,
+  params: { view: v.id, threads: true },
+});
+
+/** The custom inbox a view shows, if it is one. */
+export const viewIdOf = (v: View) => (v.kind === "mail" && v.params.view ? v.params.view : null);
+
+export const useViews = () => useQuery<ViewInfo[]>({ queryKey: ["views"], queryFn: api.views });
 
 export const tagView = (tag: string): View => ({ kind: "mail", id: `tag:${tag}`, title: `#${tag}`, params: { tag } });
 
@@ -55,6 +70,13 @@ export interface AppCtx {
   accounts: string[];
   /** The ids currently listed, in order (for next/previous and selection after archive). */
   visible: React.RefObject<MessageSummary[]>;
+  /** Open a conversation by a message id (from Agent activity), wherever it lives. */
+  openMessage: (id: number) => void;
+  /** Show a changeset in Agent activity. */
+  openChangeset: (id: number) => void;
+  /** Create (no id) or edit a custom inbox. */
+  editView: (id?: string) => void;
+  closeSettings: () => void;
 }
 
 export const Ctx = createContext<AppCtx | null>(null);

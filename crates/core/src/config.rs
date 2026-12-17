@@ -13,6 +13,58 @@ pub struct Config {
     pub oauth: std::collections::BTreeMap<String, OAuthClient>,
     #[serde(default)]
     pub server: ServerConfig,
+    /// Custom inboxes shown in the sidebar.
+    #[serde(default, rename = "view", skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<View>,
+}
+
+/// A custom inbox: mail about one project, company or topic, across accounts. A conversation
+/// belongs to it when it matches `query`, or when it carries the view's tag (its `id`), which
+/// is how agents (or the user) file mail a query can't describe.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct View {
+    /// Short name, also the tag that files a conversation here (e.g. `atlas`).
+    pub id: String,
+    /// Shown in the sidebar (e.g. "Atlas project").
+    pub name: String,
+    /// What belongs here, in plain language: agents read it to decide what to tag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+    /// Mail that belongs here automatically (the query language, e.g.
+    /// `from:atlas-systems.example OR subject:atlas`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+    /// Only these accounts (empty: all).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accounts: Vec<String>,
+    /// Accent in the sidebar: blue, violet, aqua, orange, magenta or lime.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tone: Option<String>,
+    /// What happens to new mail matching `query` when it arrives.
+    #[serde(default, skip_serializing_if = "ViewHook::is_empty")]
+    pub on_new: ViewHook,
+}
+
+/// Actions on new mail that matches a view's query (a rule). Logged like agent actions.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ViewHook {
+    /// Tag it with the view's tag.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tag: bool,
+    /// Archive it: it skips the inbox and lives in the view.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skip_inbox: bool,
+    /// Mark it read.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mark_read: bool,
+}
+
+impl ViewHook {
+    pub fn is_empty(&self) -> bool {
+        !self.tag && !self.skip_inbox && !self.mark_read
+    }
 }
 
 /// How `zack serve` can be reached. This machine always gets `127.0.0.1:port`; the other ways
@@ -165,6 +217,32 @@ pub enum Backend {
         #[serde(default, skip_serializing_if = "AuthMethod::is_password")]
         auth: AuthMethod,
     },
+    /// A simulated mail server in a local file (development and benchmarks; `zack dev seed`).
+    Sim {
+        /// Path of the simulation file.
+        server: String,
+        /// Simulated network round trip per server operation.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        latency_ms: u32,
+    },
+}
+
+fn is_zero(v: &u32) -> bool {
+    *v == 0
+}
+
+impl Backend {
+    /// How the account signs in; None for simulated accounts (no credentials).
+    pub fn auth(&self) -> Option<&AuthMethod> {
+        match self {
+            Backend::Imap { auth, .. } => Some(auth),
+            Backend::Sim { .. } => None,
+        }
+    }
+
+    pub fn is_sim(&self) -> bool {
+        matches!(self, Backend::Sim { .. })
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -263,7 +341,7 @@ smtp = { host = "mail.example.net", port = 587, security = "start_tls" }
         let cfg: Config = toml::from_str(src).unwrap();
         let a = cfg.account("hz").unwrap();
         assert_eq!(a.agent, AgentPolicy::default());
-        let Backend::Imap { imap, smtp, save_sent, .. } = &a.backend;
+        let Backend::Imap { imap, smtp, save_sent, .. } = &a.backend else { panic!("imap") };
         assert_eq!(imap.security, Security::Tls);
         assert_eq!(smtp.security, Security::StartTls);
         assert!(save_sent);

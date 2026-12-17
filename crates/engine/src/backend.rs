@@ -6,10 +6,14 @@ use zack_core::config::{AccountConfig, Backend};
 use zack_core::model::Flags;
 use zack_core::source::{Credential, MailSource, MailTransport, RemoteFolder, RemoteMessage, Sink, SyncOptions};
 use zack_imap::ImapSource;
+use zack_sim::{SimSource, SimTransport};
 use zack_smtp::SmtpTransport;
 
+// A handful of long-lived sessions: their size doesn't matter, boxing would only add indirection.
+#[allow(clippy::large_enum_variant)]
 pub enum AnySource {
     Imap(ImapSource),
+    Sim(SimSource),
 }
 
 impl AnySource {
@@ -18,6 +22,9 @@ impl AnySource {
             Backend::Imap { imap, username, .. } => {
                 let user = username.as_deref().unwrap_or(&account.email);
                 Ok(Self::Imap(ImapSource::connect(imap, user, secret).await?))
+            }
+            Backend::Sim { server, latency_ms } => {
+                Ok(Self::Sim(SimSource::connect(std::path::Path::new(server), &account.email, *latency_ms).await?))
             }
         }
     }
@@ -28,6 +35,7 @@ impl AnySource {
     pub async fn idle(self, folder: &str, timeout: std::time::Duration) -> Result<(Self, bool)> {
         match self {
             AnySource::Imap(s) => s.idle(folder, timeout).await.map(|(s, c)| (AnySource::Imap(s), c)),
+            AnySource::Sim(s) => s.idle(folder, timeout).await.map(|(s, c)| (AnySource::Sim(s), c)),
         }
     }
 }
@@ -36,6 +44,7 @@ macro_rules! each {
     ($self:ident, $s:ident => $e:expr) => {
         match $self {
             AnySource::Imap($s) => $e,
+            AnySource::Sim($s) => $e,
         }
     };
 }
@@ -93,6 +102,7 @@ impl MailSource for AnySource {
 
 pub enum AnyTransport {
     Smtp(SmtpTransport),
+    Sim(SimTransport),
 }
 
 impl AnyTransport {
@@ -102,12 +112,16 @@ impl AnyTransport {
                 let user = username.as_deref().unwrap_or(&account.email);
                 Ok(Self::Smtp(SmtpTransport::new(smtp, user, secret)?))
             }
+            Backend::Sim { server, latency_ms } => {
+                Ok(Self::Sim(SimTransport::new(std::path::Path::new(server), &account.email, *latency_ms)))
+            }
         }
     }
 
     pub async fn verify(&self) -> Result<()> {
         match self {
             Self::Smtp(t) => t.verify().await,
+            Self::Sim(t) => t.verify().await,
         }
     }
 }
@@ -116,6 +130,7 @@ impl MailTransport for AnyTransport {
     async fn send(&self, from: &str, rcpt: &[String], raw: &[u8]) -> Result<()> {
         match self {
             Self::Smtp(t) => t.send(from, rcpt, raw).await,
+            Self::Sim(t) => t.send(from, rcpt, raw).await,
         }
     }
 }

@@ -313,7 +313,7 @@ fn followups_needs_reply_and_waiting() {
 #[test]
 fn activity_log_and_senders() {
     let (s, _) = seeded();
-    let id = s.log_activity("agent", "tag", Some("hz"), "tagged 1 conversation", Some("{}")).unwrap();
+    let id = s.log_activity("agent", "tag", Some("hz"), "tagged 1 conversation", Some("{}"), None, None).unwrap();
     assert!(s.activity(10).unwrap()[0].can_undo);
     s.mark_undone(id).unwrap();
     assert!(!s.activity(10).unwrap()[0].can_undo);
@@ -322,4 +322,70 @@ fn activity_log_and_senders() {
     assert!(senders.iter().any(|x| x.address == "ada@example.org"));
     s.propose_unsubscribe("hz", "billing@acme.com", Some("never opened")).unwrap();
     assert_eq!(s.senders(None, 0, 10).unwrap()[0].address, "billing@acme.com", "proposals first");
+}
+
+#[test]
+fn query_language() {
+    use crate::parse_query;
+    let now = 1_797_379_200;
+    let (q, text) =
+        parse_query("in:inbox is:unread kind:list -tag:done older:30d from:ada invoice", ListQuery::default(), now)
+            .unwrap();
+    assert_eq!(q.folders, vec!["inbox"]);
+    assert!(q.unread);
+    assert_eq!(q.kinds, vec!["list"]);
+    assert_eq!(q.not_tags, vec!["done"]);
+    assert_eq!(q.before, Some(now - 30 * 86_400));
+    assert_eq!(text, "from:ada invoice");
+    assert!(parse_query("is:unred", ListQuery::default(), now).unwrap_err().message.contains("unknown is:"));
+    assert!(parse_query("colour:red", ListQuery::default(), now).unwrap_err().message.contains("unknown operator"));
+    let (_, text) = parse_query("see https://example.com/x", ListQuery::default(), now).unwrap();
+    assert_eq!(text, "see https://example.com/x");
+}
+
+#[test]
+fn kinds_known_select_count_and_feed() {
+    let (mut s, inbox) = seeded();
+    let sent = s.upsert_folder("hz", "Sent", FolderRole::Sent).unwrap();
+    let start = s.change_seq().unwrap();
+    let mut list = msg(10, "Weekly digest", "News <news@shop.example>", "Deals", true);
+    list.raw = format!("List-Id: <shop.example>\r\n{}", String::from_utf8(list.raw).unwrap()).into_bytes();
+    s.apply(inbox, SyncBatch::Upsert(vec![list])).unwrap();
+    let mut reply = msg(11, "Re: Lunch tomorrow?", "Me <me@example.net>", "Sure", true);
+    reply.raw = String::from_utf8(reply.raw).unwrap().replace("To: me@example.net", "To: ada@example.org").into_bytes();
+    s.apply(sent, SyncBatch::Upsert(vec![reply])).unwrap();
+
+    let rows = s.list(&ListQuery { folder: Some("inbox".into()), ..Default::default() }).unwrap();
+    let kind = |subject: &str| rows.iter().find(|m| m.subject == subject).and_then(|m| m.kind.clone());
+    assert_eq!(kind("Weekly digest").as_deref(), Some("list"));
+    assert_eq!(kind("Lunch tomorrow?").as_deref(), Some("personal"));
+    assert!(rows.iter().find(|m| m.subject == "Lunch tomorrow?").unwrap().known, "replied to ada before");
+
+    let lists = ListQuery { kinds: vec!["list".into()], ..Default::default() };
+    assert_eq!(s.select_ids("", &lists, 100).unwrap().len(), 1);
+    let by_kind =
+        s.count("", &ListQuery { folder: Some("inbox".into()), ..Default::default() }, Some("kind"), 10).unwrap();
+    assert!(by_kind.iter().any(|(k, n, _)| k == "list" && *n == 1));
+    assert!(s.count("", &ListQuery::default(), Some("colour"), 10).is_err());
+
+    let (changes, next) = s.changes_since(start, 100).unwrap();
+    assert_eq!(changes.iter().filter(|c| c.kind == "new").count(), 2);
+    s.set_flags(&[changes[0].message], Flags::SEEN, true).unwrap();
+    s.delete_messages(&[changes[0].message]).unwrap();
+    let (more, _) = s.changes_since(next, 100).unwrap();
+    assert_eq!(more.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(), vec!["flags", "removed"]);
+}
+
+#[test]
+fn changesets_group_activity() {
+    let (s, _) = seeded();
+    let c = s.create_changeset("agent", "triage", Some("morning")).unwrap();
+    s.log_activity("agent", "tag", Some("hz"), "tagged", Some("{}"), Some(c), Some(r#"[{"subject":"x"}]"#)).unwrap();
+    s.log_activity("agent", "move", Some("hz"), "moved", None, Some(c), None).unwrap();
+    assert_eq!(s.find_changeset("agent", "morning", 0).unwrap(), Some(c));
+    let list = s.changesets(10, None).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!((list[0].entries, list[0].undoable), (2, 1));
+    let entries = s.changeset_entries(c).unwrap();
+    assert_eq!(entries[0].detail.as_ref().unwrap()[0]["subject"], "x");
 }

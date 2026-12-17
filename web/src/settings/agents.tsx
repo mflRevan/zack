@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, CopyButton, Field, FieldLabel, Switch, Textarea, toast } from "@zonsh/ui";
 import { useEffect, useState } from "react";
 import { type Account, type AgentPolicy, api } from "../api";
-import { useAccounts } from "../state";
+import { mailboxes, useAccounts, useApp } from "../state";
 import { SectionHeader } from "./parts";
 
 const rules: { key: keyof AgentPolicy; label: string; hint: string }[] = [
@@ -94,9 +94,22 @@ function ActivityLog() {
     }
   };
   const items = q.data ?? [];
+  const { setView, closeSettings } = useApp();
   return (
     <section className="flex flex-col gap-3 border-t border-border/60 pt-5">
-      <div className="text-sm font-medium">What agents did</div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="text-sm font-medium">What agents did</div>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            setView(mailboxes.activity);
+            closeSettings();
+          }}
+        >
+          Review by run in Agent activity
+        </Button>
+      </div>
       {items.length === 0 && <p className="m-0 text-xs text-muted-foreground">Nothing yet. Agent changes show up here, and you can undo them.</p>}
       <ul className="m-0 flex list-none flex-col p-0">
         {items.slice(0, 60).map((a) => (

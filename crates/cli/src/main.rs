@@ -3,11 +3,13 @@
 
 mod agentic;
 mod args;
+mod batch;
+mod forward;
 mod output;
 mod remote;
 mod setup;
 
-use std::io::{IsTerminal, Read};
+use std::io::IsTerminal;
 use std::sync::Arc;
 
 use args::{AccountCmd, Cli, Cmd, ComposeArgs, DraftCmd, Filter};
@@ -20,6 +22,18 @@ use zack_core::{Error, Result};
 use zack_engine::{Actor, Engine, Query};
 
 fn main() {
+    // Debug builds keep large async state machines on the stack; Windows gives the main thread
+    // only 1 MB. Run on a thread with room to spare.
+    let code = std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(real_main)
+        .expect("main thread")
+        .join()
+        .unwrap_or(101);
+    std::process::exit(code);
+}
+
+fn real_main() -> i32 {
     let cli = Cli::parse();
     if cli.as_agent || std::env::var("ZACK_ACTOR").is_ok_and(|v| v.eq_ignore_ascii_case("agent")) {
         let _ = agentic::ACTOR.set(Actor::Agent);
@@ -32,15 +46,67 @@ fn main() {
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("ZACK_LOG").unwrap_or_else(|_| "warn".into()))
         .with_writer(std::io::stderr)
         .init();
-    let out = Out::new(cli.json || !std::io::stdout().is_terminal());
+    let format = match cli.format {
+        Some(f) => f,
+        None if cli.json || !std::io::stdout().is_terminal() => output::Format::Json,
+        None => output::Format::Text,
+    };
+    let out = Out::new(format, None);
+    let fields = match fields(&cli.fields) {
+        Ok(f) => f,
+        Err(e) => {
+            out.error(&e);
+            return output::exit_code(&e);
+        }
+    };
+    let out = Out::new(format, fields);
+    let ctx = Ctx { changeset: cli.changeset.clone(), title: command_line() };
+    if let Some(code) = forward::try_forward(&cli, format, &ctx.title) {
+        return code;
+    }
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    if let Err(e) = rt.block_on(run(cli.cmd, &out)) {
-        out.error(&e);
-        std::process::exit(output::exit_code(&e));
+    match rt.block_on(Box::pin(run(cli.cmd, &out, &ctx))) {
+        Ok(()) => 0,
+        Err(e) => {
+            out.error(&e);
+            output::exit_code(&e)
+        }
     }
 }
 
-async fn run(cmd: Cmd, out: &Out) -> Result<()> {
+/// Per-call context: how agent actions of this call are grouped.
+pub(crate) struct Ctx {
+    pub changeset: Option<String>,
+    pub title: String,
+}
+
+/// `--fields`: None for the lean default, Some(empty) for everything.
+pub(crate) fn fields(list: &[String]) -> Result<Option<Vec<String>>> {
+    let list: Vec<String> = list.iter().map(|f| f.trim().to_ascii_lowercase()).filter(|f| !f.is_empty()).collect();
+    if list.is_empty() {
+        return Ok(None);
+    }
+    if list.iter().any(|f| f == "all") {
+        return Ok(Some(vec![]));
+    }
+    if let Some(bad) = list.iter().find(|f| !output::FIELDS.contains(&f.as_str())) {
+        return Err(Error::config(format!("unknown field {bad:?}; fields: {}", output::FIELDS.join(","))));
+    }
+    Ok(Some(list))
+}
+
+/// This call as the user would type it (a changeset's title).
+fn command_line() -> String {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let quoted: Vec<String> = args
+        .iter()
+        .filter(|a| !matches!(a.as_str(), "--as-agent" | "--json"))
+        .map(|a| if a.contains(' ') || a.is_empty() { format!("'{a}'") } else { a.clone() })
+        .collect();
+    format!("zack {}", quoted.join(" "))
+}
+
+async fn run(cmd: Cmd, out: &Out, ctx: &Ctx) -> Result<()> {
     match &cmd {
         Cmd::Providers { email } => {
             let list: Vec<_> = match email {
@@ -60,6 +126,10 @@ async fn run(cmd: Cmd, out: &Out) -> Result<()> {
             });
         }
         Cmd::Skill { install } => return skill(*install, out),
+        Cmd::Guide => {
+            print!("{GUIDE}");
+            return Ok(());
+        }
         _ => {}
     }
     if let Cmd::Paths = cmd {
@@ -68,12 +138,22 @@ async fn run(cmd: Cmd, out: &Out) -> Result<()> {
         });
     }
     let engine = Arc::new(Engine::open_default()?);
-    let res = dispatch(cmd, &engine, out).await;
+    let res = engine.in_changeset(&ctx.title, ctx.changeset.as_deref(), dispatch(cmd, &engine, out)).await;
     engine.close_sessions().await;
     res
 }
 
-async fn dispatch(cmd: Cmd, engine: &Arc<Engine>, out: &Out) -> Result<()> {
+/// Run a command. Boxed as `Send`: `zack serve` runs forwarded calls through here, which makes
+/// the future's type recursive (serve → handler → dispatch).
+pub(crate) fn dispatch<'a>(
+    cmd: Cmd,
+    engine: &'a Arc<Engine>,
+    out: &'a Out,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
+    Box::pin(dispatch_inner(cmd, engine, out))
+}
+
+async fn dispatch_inner(cmd: Cmd, engine: &Arc<Engine>, out: &Out) -> Result<()> {
     match cmd {
         Cmd::Paths => unreachable!(),
         Cmd::Account(c) => account(engine, c, out).await,
@@ -86,9 +166,67 @@ async fn dispatch(cmd: Cmd, engine: &Arc<Engine>, out: &Out) -> Result<()> {
         Cmd::Search { query: words, remote, filter } => {
             let q = query(filter);
             let text = words.join(" ");
-            let rows = if remote { engine.search_remote(&text, &q).await? } else { engine.search(&text, &q)? };
+            let rows = if remote {
+                let (q, fts) = engine.parse_query(&text, q, agentic::actor())?;
+                engine.search_remote(&fts, &q).await?
+            } else {
+                engine.query(&text, q, agentic::actor())?
+            };
             out.print(&rows, |v| output::messages(v))
         }
+        Cmd::Brief { budget, no_sync } => {
+            let b = engine.brief(budget, !no_sync, agentic::actor()).await?;
+            out.print(&b, output::brief)
+        }
+        Cmd::Count { query: words, by, limit } => {
+            let rows = engine.count(&words.join(" "), Query::default(), by.as_deref(), limit, agentic::actor())?;
+            match by {
+                None => {
+                    let (_, n, u) = rows.first().cloned().unwrap_or_default();
+                    out.print(&serde_json::json!({ "messages": n, "unread": u }), |_| {
+                        println!("{n} messages ({u} unread)")
+                    })
+                }
+                Some(_) => {
+                    let rows: Vec<_> = rows
+                        .into_iter()
+                        .map(|(g, n, u)| serde_json::json!({ "group": g, "messages": n, "unread": u }))
+                        .collect();
+                    out.print(&rows, |v| {
+                        for r in v {
+                            println!(
+                                "{:>6} {:>6} unread  {}",
+                                r["messages"],
+                                r["unread"],
+                                r["group"].as_str().unwrap_or("")
+                            );
+                        }
+                    })
+                }
+            }
+        }
+        Cmd::Changes { since, wait, limit } => {
+            let actor = agentic::actor();
+            let Some(since) = since else {
+                let cursor = engine.change_cursor()?;
+                return out.print(&serde_json::json!({ "cursor": cursor }), |_| println!("{cursor}"));
+            };
+            let feed = engine.changes(since, limit, wait.map(std::time::Duration::from_secs), actor).await?;
+            out.print(&feed, |f| {
+                output::messages(&f.new);
+                if !f.flags.is_empty() {
+                    println!("{} flag changes", f.flags.len());
+                }
+                if !f.removed.is_empty() {
+                    println!("{} removed", f.removed.len());
+                }
+                println!("cursor {}{}", f.cursor, if f.more { " (more waiting)" } else { "" });
+            })
+        }
+        Cmd::Changeset { id, undo, limit } => agentic::changesets(engine, id, undo, limit, out).await,
+        Cmd::Batch { dry_run } => batch::run(engine, dry_run, out).await,
+        Cmd::View(c) => agentic::views(engine, c, out).await,
+        Cmd::Guide => unreachable!("handled before opening the engine"),
         c @ (Cmd::Thread { .. }
         | Cmd::Tag { .. }
         | Cmd::Tags { .. }
@@ -120,22 +258,29 @@ async fn dispatch(cmd: Cmd, engine: &Arc<Engine>, out: &Out) -> Result<()> {
                 )
             })
         }
-        Cmd::Read { id, mark_seen, raw } => {
-            let detail = engine.read(id, mark_seen).await?;
+        Cmd::Read { id, mark_seen, raw, full, max_chars } => {
             if raw {
+                engine.read(id, mark_seen).await?;
                 use std::io::Write;
                 return std::io::stdout().write_all(&engine.raw(id)?).map_err(|e| Error::other(e.to_string()));
             }
-            out.print(&detail, output::detail)
+            if full {
+                let detail = engine.read(id, mark_seen).await?;
+                return out.print(&detail, output::detail);
+            }
+            let d = engine.read_digest(id, mark_seen, max_chars, agentic::actor()).await?;
+            out.print(&d, output::digested)
         }
-        Cmd::Flag { ids, flag, off } => {
+        Cmd::Flag { targets, flag, off } => {
             let f = Flags::from_name(&flag).ok_or_else(|| Error::config(format!("unknown flag {flag:?}")))?;
+            let Some(ids) = agentic::resolve(engine, targets, "flag", out)? else { return Ok(()) };
             engine.set_flags_as(&ids, f, !off, agentic::actor()).await?;
-            out.ok()
+            agentic::done(out, ids.len())
         }
-        Cmd::Move { ids, to } => {
+        Cmd::Move { targets, to } => {
+            let Some(ids) = agentic::resolve(engine, targets, "move", out)? else { return Ok(()) };
             engine.move_as(&ids, &to, agentic::actor()).await?;
-            out.ok()
+            agentic::done(out, ids.len())
         }
         Cmd::Draft(c) => draft(engine, c, out).await,
         Cmd::Send(c) => {
@@ -147,6 +292,7 @@ async fn dispatch(cmd: Cmd, engine: &Arc<Engine>, out: &Out) -> Result<()> {
         Cmd::Remote(c) => remote::remote(engine, c, out),
         Cmd::Service(c) => remote::service(engine, c, out),
         Cmd::Setup => setup::run(engine).await,
+        Cmd::Dev(c) => dev(engine, c, out).await,
         Cmd::Oauth(c) => oauth_cmd(engine, c, out),
         Cmd::Providers { .. } | Cmd::Skill { .. } => unreachable!("handled before opening the engine"),
         Cmd::Reindex => {
@@ -159,6 +305,50 @@ async fn dispatch(cmd: Cmd, engine: &Arc<Engine>, out: &Out) -> Result<()> {
                 eprintln!();
             }
             out.print(&serde_json::json!({ "reindexed": n }), |_| println!("reindexed {n} messages"))
+        }
+    }
+}
+
+async fn dev(engine: &Engine, cmd: args::DevCmd, out: &Out) -> Result<()> {
+    use args::DevCmd;
+    match cmd {
+        DevCmd::Seed { messages, accounts, days, seed, latency, no_sync } => {
+            let opts = zack_engine::SeedOptions { seed, messages, days, accounts };
+            let report = engine.dev_seed(&opts, latency)?;
+            if !no_sync {
+                engine.sync(None, &SyncOptions::default()).await?;
+            }
+            out.print(&report, |r| {
+                println!("seeded {} messages in {} simulated accounts:", r.messages, r.accounts.len());
+                for p in &r.accounts {
+                    println!("  {:<6} {:<26} {}", p.id, p.email, p.label);
+                }
+            })
+        }
+        DevCmd::Deliver { count, seed } => {
+            let seed = seed.unwrap_or_else(|| {
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64)
+            });
+            let n = engine.dev_deliver(count, seed)?;
+            out.print(&serde_json::json!({ "delivered": n }), |_| println!("delivered {n} messages"))
+        }
+        DevCmd::Latency { ms } => {
+            engine.dev_latency(ms)?;
+            out.ok()
+        }
+        DevCmd::Status => {
+            let path = engine.sim_path();
+            let counts = zack_engine::sim_counts(&path)?;
+            out.print(&counts, |c| {
+                println!("{}", path.display());
+                for (a, f, n) in c {
+                    println!("  {a:<28} {f:<8} {n:>6}");
+                }
+            })
+        }
+        DevCmd::Reset => {
+            let n = engine.dev_reset()?;
+            out.print(&serde_json::json!({ "removed_accounts": n }), |_| println!("removed {n} simulated accounts"))
         }
     }
 }
@@ -246,6 +436,7 @@ fn oauth_cmd(engine: &Engine, cmd: args::OauthCmd, out: &Out) -> Result<()> {
 }
 
 const SKILL: &str = include_str!("../../../skills/zack/SKILL.md");
+const GUIDE: &str = include_str!("guide.md");
 
 fn skill(install: bool, out: &Out) -> Result<()> {
     if !install {
@@ -286,6 +477,7 @@ fn query(f: Filter) -> Query {
         threads: f.threads,
         tag: f.tag,
         snoozed: f.snoozed,
+        ..Default::default()
     }
 }
 
@@ -319,11 +511,7 @@ fn mime_for(name: &str) -> &'static str {
 
 fn compose(c: ComposeArgs) -> Result<Compose> {
     let body = match c.body.as_deref() {
-        Some("-") => {
-            let mut s = String::new();
-            std::io::stdin().read_to_string(&mut s).map_err(|e| Error::other(e.to_string()))?;
-            s
-        }
+        Some("-") => forward::stdin_all()?,
         Some(b) => b.to_string(),
         None => String::new(),
     };
@@ -367,12 +555,13 @@ async fn account(engine: &Engine, cmd: AccountCmd, out: &Out) -> Result<()> {
                 smtp: a.smtp.clone(),
                 username: a.username.clone(),
             })?;
-            let Backend::Imap { smtp, save_sent, .. } = &mut account.backend;
-            if a.smtp_tls {
-                smtp.security = zack_core::config::Security::Tls;
-            }
-            if a.no_save_sent {
-                *save_sent = false;
+            if let Backend::Imap { smtp, save_sent, .. } = &mut account.backend {
+                if a.smtp_tls {
+                    smtp.security = zack_core::config::Security::Tls;
+                }
+                if a.no_save_sent {
+                    *save_sent = false;
+                }
             }
             account.agent = AgentPolicy { send: a.agent_send, ..AgentPolicy::default() };
             if a.oauth {
@@ -393,8 +582,7 @@ async fn account(engine: &Engine, cmd: AccountCmd, out: &Out) -> Result<()> {
         }
         AccountCmd::Login { id, password_stdin } => {
             let acc = engine.account(&id)?;
-            let Backend::Imap { auth, .. } = &acc.backend;
-            if let zack_core::config::AuthMethod::Oauth { provider } = auth {
+            if let Some(zack_core::config::AuthMethod::Oauth { provider }) = acc.backend.auth() {
                 let tokens = browser_signin(engine, provider, &acc.email).await?;
                 engine.oauth_relogin(&id, tokens).await?;
                 return out.ok();

@@ -315,6 +315,7 @@ impl ZackMcp {
             threads: a.threads,
             tag: a.tag.clone(),
             snoozed: a.snoozed,
+            ..Default::default()
         })
     }
 

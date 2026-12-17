@@ -1,10 +1,12 @@
 //! RFC 5322 / MIME parsing into zack's domain shapes.
 
+mod digest;
 mod html;
 
 use mail_parser::{AddressList, MessageParser};
 use zack_core::model::{Address, Attachment};
 
+pub use digest::{Digest, digest};
 pub use html::html_to_text;
 
 /// Everything zack extracts from a raw message. Works on header-only input too
@@ -30,9 +32,35 @@ pub struct Parsed {
     pub one_click: bool,
     /// Sent to many or by a machine: a mailing list, bulk precedence or an auto-submitted message.
     pub bulk: bool,
+    /// Has a List-Id or List-Unsubscribe header (a mailing list or newsletter).
+    pub list: bool,
+    /// Has a calendar invitation (text/calendar part).
+    pub invite: bool,
+}
+
+/// Machine sender addresses (no-reply and friends), when headers don't say so.
+pub fn machine_sender(email: &str) -> bool {
+    let e = email.to_ascii_lowercase();
+    let local = e.split('@').next().unwrap_or("");
+    ["no-reply", "noreply", "donotreply", "do-not-reply", "newsletter", "notification", "mailer-daemon", "bounce"]
+        .iter()
+        .any(|m| local.contains(m))
+        || ["news", "info", "marketing", "alerts", "builds", "orders", "billing", "receipts"].contains(&local)
 }
 
 impl Parsed {
+    /// What kind of mail this is: `list` (newsletters, mailing lists), `automated`
+    /// (notifications, receipts, auto-replies) or `personal` (written by a person).
+    pub fn kind(&self) -> &'static str {
+        if self.list {
+            "list"
+        } else if self.bulk || self.from.as_ref().is_some_and(|a| machine_sender(&a.email)) {
+            "automated"
+        } else {
+            "personal"
+        }
+    }
+
     /// First `max` chars of the body for list views: entities decoded, invisible
     /// padding (zero-width joiners, soft hyphens that newsletters use to pad previews) removed,
     /// whitespace collapsed.
@@ -121,6 +149,8 @@ pub fn parse(raw: &[u8]) -> Parsed {
             || header_text(&msg, "Precedence")
                 .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "bulk" | "list" | "junk"))
             || header_text(&msg, "Auto-Submitted").is_some_and(|v| !v.trim().eq_ignore_ascii_case("no")),
+        list: header_text(&msg, "List-Id").is_some() || header_text(&msg, "List-Unsubscribe").is_some(),
+        invite: msg.parts().any(|p| p.is_content_type("text", "calendar")),
     }
 }
 

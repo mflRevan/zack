@@ -5,3 +5,4 @@ CREATE INDEX IF NOT EXISTS messages_thread ON messages (thread_key);
 CREATE INDEX IF NOT EXISTS bodies_accessed ON bodies (accessed);
 CREATE INDEX IF NOT EXISTS thread_tags_tag ON thread_tags (tag);
 CREATE INDEX IF NOT EXISTS activity_at ON activity (at DESC);
+CREATE INDEX IF NOT EXISTS activity_changeset ON activity (changeset);

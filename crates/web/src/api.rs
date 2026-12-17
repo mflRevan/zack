@@ -56,10 +56,17 @@ pub fn router() -> Router<AppState> {
         .route("/messages/{id}/state", get(thread_state))
         .route("/messages/{id}/note", axum::routing::put(set_note))
         .route("/messages/{id}/remind", axum::routing::put(remind))
+        .route("/messages/{id}/activity", get(thread_activity))
         .route("/tags", get(tags))
         .route("/followups", get(followups))
         .route("/activity", get(activity))
         .route("/activity/{id}/undo", post(undo))
+        .route("/changesets", get(changesets))
+        .route("/changesets/{id}", get(changeset))
+        .route("/changesets/{id}/undo", post(undo_changeset))
+        .route("/views", get(views))
+        .route("/views/{id}", axum::routing::put(save_view).delete(remove_view))
+        .route("/views/{id}/apply", post(apply_view))
         .route("/instructions", get(instructions).put(set_instructions))
         .route("/senders", get(senders))
         .route("/senders/unsubscribe", post(unsubscribe))
@@ -73,6 +80,7 @@ pub fn router() -> Router<AppState> {
         .route("/drafts/{id}/send", post(send_draft))
         .route("/send", post(send))
         .route("/events", get(events))
+        .route("/cli", post(cli_call))
 }
 
 /// Engine errors as HTTP responses with a machine-readable kind.
@@ -210,14 +218,20 @@ async fn accounts(State(st): State<AppState>) -> Json<serde_json::Value> {
         .accounts()
         .into_iter()
         .map(|a| {
-            let zack_core::config::Backend::Imap { imap, smtp, auth, .. } = &a.backend;
-            let auth = match auth {
-                zack_core::config::AuthMethod::Password => "password".to_string(),
-                zack_core::config::AuthMethod::Oauth { provider } => format!("oauth:{provider}"),
+            let (imap, smtp, auth) = match &a.backend {
+                zack_core::config::Backend::Imap { imap, smtp, auth, .. } => (
+                    format!("{}:{}", imap.host, imap.port),
+                    format!("{}:{}", smtp.host, smtp.port),
+                    match auth {
+                        zack_core::config::AuthMethod::Password => "password".to_string(),
+                        zack_core::config::AuthMethod::Oauth { provider } => format!("oauth:{provider}"),
+                    },
+                ),
+                zack_core::config::Backend::Sim { .. } => ("simulated".into(), "simulated".into(), "sim".into()),
             };
             json!({ "id": a.id, "email": a.email, "name": a.name, "label": a.label, "tone": a.tone, "agent": a.agent, "exclude": a.sync.exclude, "auth": auth,
                     "signature": a.signature,
-                    "imap": format!("{}:{}", imap.host, imap.port), "smtp": format!("{}:{}", smtp.host, smtp.port) })
+                    "imap": imap, "smtp": smtp })
         })
         .collect();
     Json(json!({ "accounts": list }))
@@ -305,8 +319,7 @@ async fn oauth_start(State(st): State<AppState>, Json(b): Json<OauthStart>) -> R
     let (email, provider, new_account) = match (b.account, b.relogin) {
         (_, Some(id)) => {
             let a = engine.account(&id)?;
-            let zack_core::config::Backend::Imap { auth, .. } = &a.backend;
-            let zack_core::config::AuthMethod::Oauth { provider } = auth else {
+            let Some(zack_core::config::AuthMethod::Oauth { provider }) = a.backend.auth() else {
                 return Err(zack_core::Error::config(format!("{id} uses a password")).into());
             };
             (a.email.clone(), provider.clone(), None)
@@ -495,6 +508,10 @@ struct MessagesQ {
     tag: Option<String>,
     #[serde(default)]
     snoozed: bool,
+    /// A custom inbox's mail.
+    view: Option<String>,
+    /// Only these accounts (comma-separated).
+    accounts: Option<String>,
 }
 
 async fn messages(State(st): State<AppState>, Query(q): Query<MessagesQ>) -> R<serde_json::Value> {
@@ -508,10 +525,27 @@ async fn messages(State(st): State<AppState>, Query(q): Query<MessagesQ>) -> R<s
         threads: q.threads,
         tag: q.tag,
         snoozed: q.snoozed,
+        accounts: q
+            .accounts
+            .iter()
+            .flat_map(|a| a.split(','))
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+            .map(String::from)
+            .collect(),
+        ..Default::default()
+    };
+    let lq = match &q.view {
+        Some(id) => {
+            let v = st.engine.view(id)?;
+            st.engine.view_query(&v, lq, Actor::Human)?
+        }
+        None => lq,
     };
     let messages = match q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(text) if q.remote => st.engine.search_remote(text, &lq).await?,
-        Some(text) => st.engine.search(text, &lq)?,
+        // The query language (in:, is:, kind:, older:, from:, ...) works in the search box too.
+        Some(text) => st.engine.query(text, lq.clone(), Actor::Human)?,
         None => st.engine.list(&lq).await?,
     };
     Ok(Json(json!({ "messages": messages })))
@@ -696,6 +730,70 @@ async fn activity(State(st): State<AppState>) -> R<serde_json::Value> {
     Ok(Json(json!({ "activity": st.engine.activity(200)? })))
 }
 
+/// What agents and rules did to a conversation.
+async fn thread_activity(State(st): State<AppState>, Path(id): Path<i64>) -> R<serde_json::Value> {
+    Ok(Json(json!({ "activity": st.engine.thread_activity(id, 20)? })))
+}
+
+#[derive(Deserialize)]
+struct ChangesetsQ {
+    before: Option<i64>,
+    limit: Option<usize>,
+}
+
+/// Agent work grouped into changesets, newest first.
+async fn changesets(State(st): State<AppState>, Query(q): Query<ChangesetsQ>) -> R<serde_json::Value> {
+    Ok(Json(json!({ "changesets": st.engine.changesets(q.limit.unwrap_or(50), q.before)? })))
+}
+
+/// A changeset's entries with what each touched (conversations carry a current message id).
+async fn changeset(State(st): State<AppState>, Path(id): Path<i64>) -> R<serde_json::Value> {
+    Ok(Json(json!({ "entries": st.engine.changeset(id)? })))
+}
+
+async fn undo_changeset(State(st): State<AppState>, Path(id): Path<i64>) -> R<serde_json::Value> {
+    let (undone, errors) = st.engine.undo_changeset(id).await?;
+    Ok(Json(json!({ "undone": undone, "errors": errors })))
+}
+
+async fn views(State(st): State<AppState>) -> R<serde_json::Value> {
+    Ok(Json(json!({ "views": st.engine.view_infos(Actor::Human)? })))
+}
+
+async fn save_view(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    Json(mut v): Json<zack_core::config::View>,
+) -> R<serde_json::Value> {
+    // Renaming the id: the old view goes, the new one comes.
+    if !v.id.is_empty() && v.id != id && st.engine.view(&id).is_ok() {
+        st.engine.remove_view(&id, Actor::Human)?;
+    }
+    if v.id.is_empty() {
+        v.id = id;
+    }
+    Ok(Json(json!({ "view": st.engine.save_view(v, Actor::Human)? })))
+}
+
+async fn remove_view(State(st): State<AppState>, Path(id): Path<String>) -> R<serde_json::Value> {
+    st.engine.remove_view(&id, Actor::Human)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct ApplyQ {
+    #[serde(default)]
+    dry_run: bool,
+}
+
+async fn apply_view(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<ApplyQ>,
+) -> R<serde_json::Value> {
+    Ok(Json(json!({ "count": st.engine.apply_view(&id, q.dry_run, Actor::Human).await? })))
+}
+
 async fn undo(State(st): State<AppState>, Path(id): Path<i64>) -> R<serde_json::Value> {
     st.engine.undo(id).await?;
     Ok(Json(json!({ "ok": true })))
@@ -839,4 +937,13 @@ async fn events(State(st): State<AppState>) -> Sse<impl Stream<Item = Result<Sse
         async move { ev }
     });
     Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+/// A CLI call forwarded by `zack` (see the CLI's `forward` module).
+async fn cli_call(State(st): State<AppState>, Json(req): Json<serde_json::Value>) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    match &st.cli {
+        Some(run) => Json(run(req).await).into_response(),
+        None => (axum::http::StatusCode::NOT_FOUND, "CLI forwarding is off").into_response(),
+    }
 }

@@ -26,7 +26,11 @@ pub use hosting::{Channel, Hosting, Overrides};
 use zack_core::source::SyncOptions;
 use zack_engine::Engine;
 
-#[derive(Debug, Clone)]
+/// Runs a forwarded CLI call (`/api/cli`): request and response JSON as the CLI defines them.
+pub type CliHandler =
+    Arc<dyn Fn(serde_json::Value) -> futures::future::BoxFuture<'static, serde_json::Value> + Send + Sync>;
+
+#[derive(Clone)]
 pub struct ServeOptions {
     /// Flags for this run only (not saved).
     pub overrides: Overrides,
@@ -34,6 +38,8 @@ pub struct ServeOptions {
     pub token: Option<String>,
     /// Background sync interval while at least one browser tab is open.
     pub sync_every: Duration,
+    /// Lets CLI calls run in this server (see the CLI's `forward` module).
+    pub cli: Option<CliHandler>,
 }
 
 #[derive(Clone)]
@@ -46,6 +52,7 @@ pub(crate) struct AppState {
     pub wake: Arc<tokio::sync::Notify>,
     /// Browser sign-ins in progress or finished, by flow id.
     pub flows: Arc<std::sync::Mutex<std::collections::HashMap<String, api::Flow>>>,
+    pub cli: Option<CliHandler>,
 }
 
 impl AppState {
@@ -71,6 +78,7 @@ pub async fn serve(
         watchers: Arc::new(AtomicUsize::new(0)),
         wake: Arc::new(tokio::sync::Notify::new()),
         flows: Default::default(),
+        cli: opts.cli.clone(),
     };
     let app = Router::new()
         .nest("/api", api::router().layer(middleware::from_fn_with_state(state.clone(), guard)))
@@ -96,7 +104,7 @@ fn deny(status: StatusCode, kind: &str, message: &str) -> Response {
 
 /// API paths only this machine may use: remote access itself, and running zack at login.
 fn local_only(path: &str) -> bool {
-    path.starts_with("/hosting") || path.starts_with("/service")
+    path.starts_with("/hosting") || path.starts_with("/service") || path == "/cli"
 }
 
 /// Channel / host / header / token checks for every API request.
@@ -151,6 +159,10 @@ async fn guard(State(st): State<AppState>, req: Request, next: Next) -> Response
             None
         }
     };
+    // CLI calls act with the full power of the CLI: this machine, with the profile's token.
+    if path == "/cli" && !token_ok {
+        return deny(StatusCode::UNAUTHORIZED, "auth", "the CLI sends the profile's token");
+    }
     if channel != Channel::Local && local_only(&path) {
         return deny(StatusCode::FORBIDDEN, "denied", "remote access can only be changed on the computer running zack");
     }

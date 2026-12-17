@@ -3,9 +3,13 @@
 
 mod agentic;
 mod backend;
+mod changeset;
 mod compose;
+mod dev;
 mod paths;
 mod secrets;
+mod tools;
+mod views;
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, RwLock};
@@ -26,10 +30,14 @@ use zack_store::{ListQuery, Store};
 
 pub use agentic::Unsubscribed;
 pub use backend::{AnySource, AnyTransport};
+pub use dev::{SeedOptions, SeedReport, sim_counts};
 pub use paths::Paths;
 pub use secrets::{KeyringSecrets, MemorySecrets, Secrets};
+pub use tools::{Brief, ChangeFeed, Digested, SELECT_CAP, SenderGroup};
+pub use views::ViewInfo;
+pub use zack_mime::{Digest, digest};
 pub use zack_store::ListQuery as Query;
-pub use zack_store::{Activity, FollowUp, Sender, TagCount, ThreadState};
+pub use zack_store::{Activity, Change, Changeset, FollowUp, Sender, TagCount, ThreadState};
 
 /// What a person provides to connect an account; everything else comes from presets.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
@@ -60,6 +68,8 @@ pub(crate) fn now() -> i64 {
 pub enum Actor {
     Human,
     Agent,
+    /// A custom inbox's rule acting on new mail (set up by the user; logged like agents).
+    Rule,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -188,7 +198,7 @@ impl Engine {
     }
 
     pub fn permits(&self, actor: Actor, account: &str, p: Permission) -> Result<()> {
-        if actor == Actor::Human {
+        if actor != Actor::Agent {
             return Ok(());
         }
         let a = self.account(account)?;
@@ -206,7 +216,7 @@ impl Engine {
 
     /// Accounts an actor may read.
     pub fn readable_accounts(&self, actor: Actor) -> Vec<String> {
-        self.accounts().into_iter().filter(|a| actor == Actor::Human || a.agent.read).map(|a| a.id).collect()
+        self.accounts().into_iter().filter(|a| actor != Actor::Agent || a.agent.read).map(|a| a.id).collect()
     }
 
     /// Add or replace an account. `password` (if given) goes to the secret store.
@@ -214,7 +224,7 @@ impl Engine {
         if account.id.is_empty() || !account.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
             return Err(Error::config("account id must be non-empty [A-Za-z0-9_-]"));
         }
-        if let Some(pw) = password {
+        if let Some(pw) = password.filter(|_| !account.backend.is_sim()) {
             self.secrets.set(&account.id, pw)?;
         }
         let mut cfg = self.config.write().unwrap();
@@ -262,13 +272,16 @@ impl Engine {
     }
 
     fn auth_of(account: &AccountConfig) -> &AuthMethod {
-        let Backend::Imap { auth, .. } = &account.backend;
-        auth
+        const NONE: AuthMethod = AuthMethod::Password;
+        account.backend.auth().unwrap_or(&NONE)
     }
 
     /// What the connectors sign in with: the stored password, or a fresh OAuth access token
     /// (refreshed with the keychain's refresh token when needed; rotated tokens are saved).
     async fn credential(&self, account: &AccountConfig) -> Result<Credential> {
+        if account.backend.is_sim() {
+            return Ok(Credential::Password(String::new()));
+        }
         let provider = match Self::auth_of(account) {
             AuthMethod::Password => return Ok(Credential::Password(self.secrets.get(&account.id)?)),
             AuthMethod::Oauth { provider } => provider.clone(),
@@ -349,7 +362,9 @@ impl Engine {
         if self.account(&account.id).is_ok() {
             return Err(Error::config(format!("an account named {:?} exists", account.id)));
         }
-        let Backend::Imap { auth, .. } = &mut account.backend;
+        let Backend::Imap { auth, .. } = &mut account.backend else {
+            return Err(Error::config("browser sign-in needs an IMAP account"));
+        };
         *auth = AuthMethod::Oauth { provider: provider.to_string() };
         let refresh =
             tokens.refresh_token.clone().ok_or_else(|| Error::auth("the provider returned no refresh token"))?;
@@ -604,7 +619,9 @@ impl Engine {
             None => self.accounts(),
         };
         let jobs = accounts.iter().map(|a| self.sync_account(a, opts));
-        Ok(futures::future::join_all(jobs).await)
+        let reports = futures::future::join_all(jobs).await;
+        self.run_hooks().await;
+        Ok(reports)
     }
 
     async fn sync_account(&self, account: &AccountConfig, opts: &SyncOptions) -> SyncReport {
@@ -860,6 +877,11 @@ impl Engine {
         Ok(ids)
     }
 
+    /// One message's summary, if it exists.
+    pub fn summary(&self, id: MessageId) -> Result<Option<MessageSummary>> {
+        self.store().summary(id)
+    }
+
     /// The conversation a message belongs to, oldest first.
     pub fn thread(&self, id: MessageId) -> Result<Vec<MessageSummary>> {
         self.store().thread(id)
@@ -878,44 +900,72 @@ impl Engine {
         Ok(serde_json::json!({ "bodies": bodies, "bytes": bytes, "messages": messages, "budget": budget }))
     }
 
-    /// Sync one folder (path or role) of one account, e.g. after a push notification.
+    /// Sync one folder (path or role) of one account, e.g. after a push notification. New
+    /// mail runs the custom inboxes' rules.
     pub async fn sync_folder(&self, account: &str, folder: &str) -> Result<SyncReport> {
-        let acc = self.account(account)?;
-        let f = self
-            .store()
-            .find_folder(account, folder)?
-            .ok_or_else(|| Error::not_found(format!("no folder {folder:?} in {account}")))?;
-        let started = Instant::now();
-        let cursor = self.store().folder_cursor(f.id)?;
-        let opts = SyncOptions::default();
-        let (new_cursor, batches) = self
-            .with_source(&acc, |s| {
-                let (path, cursor, opts) = (f.path.clone(), cursor.clone(), opts.clone());
-                Box::pin(async move {
-                    let mut batches = Vec::new();
-                    let mut sink = |b| {
-                        batches.push(b);
-                        Ok(())
-                    };
-                    let c = s.sync_folder(&path, cursor.as_deref(), &opts, &mut sink).await?;
-                    Ok((c, batches))
+        self.sync_folder_inner(account, folder, true, SyncOptions::default()).await
+    }
+
+    /// Boxed as `Send` explicitly: rules (run here) move mail, and a move syncs its destination
+    /// through here again, which makes the future's type recursive.
+    fn sync_folder_inner<'a>(
+        &'a self,
+        account: &'a str,
+        folder: &'a str,
+        hooks: bool,
+        opts: SyncOptions,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<SyncReport>> + Send + 'a>> {
+        Box::pin(async move {
+            let acc = self.account(account)?;
+            let f = self
+                .store()
+                .find_folder(account, folder)?
+                .ok_or_else(|| Error::not_found(format!("no folder {folder:?} in {account}")))?;
+            let started = Instant::now();
+            let cursor = self.store().folder_cursor(f.id)?;
+
+            let (new_cursor, batches) = self
+                .with_source(&acc, |s| {
+                    let (path, cursor, opts) = (f.path.clone(), cursor.clone(), opts.clone());
+                    Box::pin(async move {
+                        let mut batches = Vec::new();
+                        let mut sink = |b| {
+                            batches.push(b);
+                            Ok(())
+                        };
+                        let c = s.sync_folder(&path, cursor.as_deref(), &opts, &mut sink).await?;
+                        Ok((c, batches))
+                    })
                 })
-            })
-            .await?;
-        let mut report =
-            SyncReport { account: account.into(), folders: 1, fetched: 0, removed: 0, seconds: 0.0, errors: vec![] };
-        {
-            let mut store = self.store();
-            for b in batches {
-                let st = store.apply(f.id, b)?;
-                report.fetched += st.upserted;
-                report.removed += st.removed;
+                .await?;
+            let mut report = SyncReport {
+                account: account.into(),
+                folders: 1,
+                fetched: 0,
+                removed: 0,
+                seconds: 0.0,
+                errors: vec![],
+            };
+            {
+                let mut store = self.store();
+                for b in batches {
+                    let st = store.apply(f.id, b)?;
+                    report.fetched += st.upserted;
+                    report.removed += st.removed;
+                }
+                store.set_folder_cursor(f.id, &new_cursor)?;
             }
-            store.set_folder_cursor(f.id, &new_cursor)?;
-        }
-        report.seconds = started.elapsed().as_secs_f32();
-        self.emit(Event::SyncFinished { account: account.into(), fetched: report.fetched, removed: report.removed });
-        Ok(report)
+            report.seconds = started.elapsed().as_secs_f32();
+            if hooks && report.fetched > 0 {
+                self.run_hooks().await;
+            }
+            self.emit(Event::SyncFinished {
+                account: account.into(),
+                fetched: report.fetched,
+                removed: report.removed,
+            });
+            Ok(report)
+        })
     }
 
     /// Wait on a dedicated connection until `folder` changes (IMAP IDLE) or `timeout`.
@@ -1014,40 +1064,67 @@ impl Engine {
         Ok(groups)
     }
 
-    pub async fn set_flags(&self, ids: &[MessageId], flags: Flags, on: bool) -> Result<()> {
-        for Group { account, folder, local, remote } in self.group(ids)? {
-            self.with_source(&self.account(&account)?, |s| {
-                let (folder, remote) = (folder.clone(), remote.clone());
-                Box::pin(async move { s.set_flags(&folder, &remote, flags, on).await })
-            })
-            .await?;
-            self.store().set_flags(&local, flags, on)?;
+    /// Groups per account: each account has its own connection, so accounts run in parallel.
+    fn by_account(groups: Vec<Group>) -> Vec<Vec<Group>> {
+        let mut out: Vec<Vec<Group>> = vec![];
+        for g in groups {
+            match out.iter_mut().find(|v| v[0].account == g.account) {
+                Some(v) => v.push(g),
+                None => out.push(vec![g]),
+            }
         }
+        out
+    }
+
+    pub async fn set_flags(&self, ids: &[MessageId], flags: Flags, on: bool) -> Result<()> {
+        let jobs = Self::by_account(self.group(ids)?).into_iter().map(|groups| async move {
+            for Group { account, folder, local, remote } in groups {
+                self.with_source(&self.account(&account)?, |s| {
+                    let (folder, remote) = (folder.clone(), remote.clone());
+                    Box::pin(async move { s.set_flags(&folder, &remote, flags, on).await })
+                })
+                .await?;
+                self.store().set_flags(&local, flags, on)?;
+            }
+            Ok::<_, Error>(())
+        });
+        let results = futures::future::join_all(jobs).await;
         self.emit(Event::MessagesChanged);
-        Ok(())
+        results.into_iter().collect::<Result<Vec<()>>>().map(|_| ())
     }
 
     /// Move messages to a folder given by path or role (`archive`, `trash`, ...).
     /// Targets that are not synced locally (Gmail's All Mail for `archive`) are resolved
     /// against the server's folder list.
     pub async fn move_to(&self, ids: &[MessageId], target: &str) -> Result<()> {
-        for Group { account, folder, local, remote } in self.group(ids)? {
-            let acc = self.account(&account)?;
-            let known = self.store().find_folder(&account, target)?.map(|f| f.path);
-            let dest = match known {
-                Some(path) => path,
-                None => self.remote_folder(&acc, target).await?,
-            };
-            self.with_source(&acc, |s| {
-                let (folder, remote, dest) = (folder.clone(), remote.clone(), dest.clone());
-                Box::pin(async move { s.move_to(&folder, &remote, &dest).await })
-            })
-            .await?;
-            // Moved messages reappear under the destination on next sync.
-            self.store().delete_messages(&local)?;
-        }
+        let jobs = Self::by_account(self.group(ids)?).into_iter().map(|groups| async move {
+            for Group { account, folder, local, remote } in groups {
+                let acc = self.account(&account)?;
+                let known = self.store().find_folder(&account, target)?.map(|f| f.path);
+                let dest = match known {
+                    Some(path) => path,
+                    None => self.remote_folder(&acc, target).await?,
+                };
+                self.with_source(&acc, |s| {
+                    let (folder, remote, dest) = (folder.clone(), remote.clone(), dest.clone());
+                    Box::pin(async move { s.move_to(&folder, &remote, &dest).await })
+                })
+                .await?;
+                // The moved copies get new ids at the destination: index them now so lists,
+                // views and queries agree right away (best effort; the next sync catches up).
+                self.store().delete_messages(&local)?;
+                let indexed = self.store().find_folder(&account, &dest)?.is_some();
+                // Summaries only: bodies are fetched again when opened.
+                let opts = SyncOptions { body_window: 0, ..Default::default() };
+                if indexed && let Err(e) = self.sync_folder_inner(&account, &dest, false, opts).await {
+                    tracing::debug!(%account, %dest, "sync after move: {e}");
+                }
+            }
+            Ok::<_, Error>(())
+        });
+        let results = futures::future::join_all(jobs).await;
         self.emit(Event::MessagesChanged);
-        Ok(())
+        results.into_iter().collect::<Result<Vec<()>>>().map(|_| ())
     }
 
     /// Find a folder on the server by path or role. `archive` falls back to the
@@ -1085,11 +1162,31 @@ impl Engine {
         if c.to.is_empty() && c.cc.is_empty() && c.bcc.is_empty() {
             return Err(Error::config("draft needs at least one recipient"));
         }
-        let origin = match actor {
-            Actor::Human => "human",
-            Actor::Agent => "agent",
-        };
+        let origin = agentic::actor_name(actor);
         let d = self.store().insert_draft(&c, origin)?;
+        if actor != Actor::Human {
+            let what = match (c.reply_to_id, c.forward_id) {
+                (Some(_), _) => "drafted a reply",
+                (_, Some(_)) => "drafted a forward",
+                _ => "drafted a message",
+            };
+            let mut item = serde_json::json!({ "draft": d.id, "to": c.to, "subject": c.subject });
+            // Bind first: a guard in the `if let` would be held through the body (deadlock).
+            let thread = c.reply_to_id.and_then(|rid| self.store().thread_ref(rid).ok());
+            if let Some(t) = thread {
+                item = self.thread_item(&t);
+                item["draft"] = serde_json::json!(d.id);
+                item["to"] = serde_json::json!(c.to);
+            }
+            self.log(
+                actor,
+                "draft",
+                Some(&c.account),
+                &format!("{what} to {}: “{}”", c.to.join(", "), c.subject),
+                Some(agentic::Undo::Draft { id: d.id }),
+                vec![item],
+            );
+        }
         self.emit(Event::DraftsChanged);
         Ok(d)
     }

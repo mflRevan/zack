@@ -13,8 +13,10 @@ use zack_core::model::{Flags, FolderRole};
 use zack_core::source::{RemoteMessage, SyncBatch};
 use zack_core::{Error, Result};
 
-pub use agentic::{Activity, FollowUp, Sender, TagCount, ThreadRef, ThreadState, clean_tag, sender_of};
-pub use query::ListQuery;
+pub use agentic::{
+    Activity, Change, Changeset, FollowUp, Sender, TagCount, ThreadRef, ThreadState, clean_tag, sender_of,
+};
+pub use query::{ListQuery, parse_query};
 
 pub struct Store {
     conn: Connection,
@@ -88,7 +90,27 @@ impl Store {
         if upgraded {
             store.finish_upgrade()?;
         }
+        store.backfill_contacts()?;
+        store.backfill_changesets()?;
         Ok(store)
+    }
+
+    /// Fill `contacts` from sent mail indexed before it existed (once: when it is empty).
+    fn backfill_contacts(&self) -> Result<()> {
+        let empty: bool =
+            self.conn.query_row("SELECT NOT EXISTS (SELECT 1 FROM contacts)", [], |r| r.get(0)).map_err(se)?;
+        if empty {
+            self.conn
+                .execute_batch(
+                    "INSERT OR IGNORE INTO contacts (account, email)
+                     SELECT f.account, lower(json_extract(j.value, '$.email'))
+                     FROM messages m JOIN folders f ON f.id = m.folder_id,
+                          json_each(m.to_json) j
+                     WHERE f.role = 'sent' AND json_extract(j.value, '$.email') IS NOT NULL;",
+                )
+                .map_err(se)?;
+        }
+        Ok(())
     }
 
     /// Columns added later that need no data upgrade (new mail fills them in).
@@ -99,6 +121,7 @@ impl Store {
         };
         let messages = cols("messages")?;
         let drafts = cols("drafts")?;
+        let activity = cols("activity")?;
         let mut sql = String::new();
         for (table, have, col, def) in [
             ("messages", &messages, "bulk", "INTEGER NOT NULL DEFAULT 0"),
@@ -106,6 +129,10 @@ impl Store {
             ("messages", &messages, "one_click", "INTEGER NOT NULL DEFAULT 0"),
             ("messages", &messages, "list_checked", "INTEGER NOT NULL DEFAULT 0"),
             ("drafts", &drafts, "send_at", "INTEGER"),
+            ("messages", &messages, "kind", "TEXT"),
+            ("messages", &messages, "invite", "INTEGER NOT NULL DEFAULT 0"),
+            ("activity", &activity, "changeset", "INTEGER"),
+            ("activity", &activity, "detail", "TEXT"),
         ] {
             if !have.iter().any(|c| c == col) {
                 sql.push_str(&format!("ALTER TABLE {table} ADD COLUMN {col} {def};"));
@@ -378,6 +405,10 @@ impl Store {
     /// Evict cached bodies, least recently used first, until they fit in `max_bytes`.
     /// Evicted messages keep their metadata and search entry. Returns how many were evicted.
     pub fn evict(&mut self, max_bytes: u64) -> Result<usize> {
+        // Keep the change feed bounded too (agents read it incrementally).
+        self.conn
+            .execute("DELETE FROM changes WHERE seq <= (SELECT MAX(seq) FROM changes) - 100000", [])
+            .map_err(se)?;
         let total: i64 =
             self.conn.query_row("SELECT COALESCE(SUM(stored_size), 0) FROM bodies", [], |r| r.get(0)).map_err(se)?;
         let mut over = total - max_bytes as i64;
@@ -473,19 +504,25 @@ impl Store {
         } else {
             "UPDATE messages SET flags = flags & ~?2 WHERE id = ?1"
         };
-        let mut st = self.conn.prepare_cached(sql).map_err(se)?;
-        for id in ids {
-            st.execute(params![id, flags.0]).map_err(se)?;
+        let tx = self.conn.unchecked_transaction().map_err(se)?;
+        {
+            let mut st = tx.prepare_cached(sql).map_err(se)?;
+            for id in ids {
+                st.execute(params![id, flags.0]).map_err(se)?;
+            }
         }
-        Ok(())
+        tx.commit().map_err(se)
     }
 
     pub fn delete_messages(&self, ids: &[i64]) -> Result<()> {
-        let mut st = self.conn.prepare_cached("DELETE FROM messages WHERE id = ?1").map_err(se)?;
-        for id in ids {
-            st.execute([id]).map_err(se)?;
+        let tx = self.conn.unchecked_transaction().map_err(se)?;
+        {
+            let mut st = tx.prepare_cached("DELETE FROM messages WHERE id = ?1").map_err(se)?;
+            for id in ids {
+                st.execute([id]).map_err(se)?;
+            }
         }
-        Ok(())
+        tx.commit().map_err(se)
     }
 }
 
@@ -537,8 +574,8 @@ fn upsert_message(tx: &Transaction<'_>, folder_id: i64, m: &RemoteMessage, in_wi
         .query_row(
             "INSERT INTO messages (folder_id, remote_id, message_id, thread_key, subject, from_json, to_json,
                                    cc_json, date, flags, size, has_attachments, preview, complete, in_window,
-                                   bulk, unsubscribe, one_click, list_checked)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 1)
+                                   bulk, unsubscribe, one_click, list_checked, kind, invite)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 1, ?19, ?20)
              ON CONFLICT (folder_id, remote_id) DO UPDATE SET
                 message_id = excluded.message_id, thread_key = excluded.thread_key,
                 subject = excluded.subject, from_json = excluded.from_json, to_json = excluded.to_json,
@@ -552,7 +589,7 @@ fn upsert_message(tx: &Transaction<'_>, folder_id: i64, m: &RemoteMessage, in_wi
                 bulk = excluded.bulk,
                 unsubscribe = COALESCE(excluded.unsubscribe, messages.unsubscribe),
                 one_click = max(messages.one_click, excluded.one_click),
-                list_checked = 1
+                list_checked = 1, kind = excluded.kind, invite = max(messages.invite, excluded.invite)
              RETURNING id",
             params![
                 folder_id,
@@ -573,6 +610,8 @@ fn upsert_message(tx: &Transaction<'_>, folder_id: i64, m: &RemoteMessage, in_wi
                 p.bulk,
                 p.list_unsubscribe,
                 p.one_click,
+                p.kind(),
+                p.invite,
             ],
             |r| r.get(0),
         )
@@ -587,6 +626,23 @@ fn upsert_message(tx: &Transaction<'_>, folder_id: i64, m: &RemoteMessage, in_wi
             params![id, packed, CODEC_LZ4, now(), packed.len() as i64],
         )
         .map_err(se)?;
+    }
+
+    // Recipients of your sent mail are people you know.
+    let sent: bool = tx
+        .prepare_cached("SELECT role = 'sent' FROM folders WHERE id = ?1")
+        .and_then(|mut st| st.query_row([folder_id], |r| r.get(0)))
+        .map_err(se)?;
+    if sent {
+        let mut ins = tx
+            .prepare_cached(
+                "INSERT OR IGNORE INTO contacts (account, email)
+                 SELECT account, lower(?2) FROM folders WHERE id = ?1",
+            )
+            .map_err(se)?;
+        for a in p.to.iter().chain(&p.cc) {
+            ins.execute(params![folder_id, a.email]).map_err(se)?;
+        }
     }
 
     let addrs = p.from.iter().chain(&p.to).chain(&p.cc).map(|a| a.to_string()).collect::<Vec<_>>().join(" ");

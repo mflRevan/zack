@@ -85,71 +85,96 @@ Microsoft sign-in is needed.
 
 ## Everyday use
 
+Run `zack guide` once: the conventions, the query language, bulk actions and batches in one
+page. Every command also has `--help` with examples.
+
 ```sh
-zack sync [account]                        # pull new mail; do this before answering "anything new?"
-zack list -u -n 20                         # unread, newest first (-a account, -f folder or role)
-zack search 'from:ada invoice'             # local index: from:, to:, subject:, body:, OR; prefix words
-zack search --remote 'steam receipt'       # ask the servers: finds old mail never downloaded
-zack list -f inbox -T                      # one row per conversation (thread_size)
-zack thread 4211                           # the whole conversation, oldest first
-zack read 4211                             # full message; fetches the body if needed
-zack read 4211 --mark-seen                 # and mark it read on the server
-zack flag 4211 4212 -f flagged [--off]     # seen, flagged, answered, deleted, draft
-zack move 4211 --to archive                # roles: inbox, archive, trash, junk, sent, drafts
-zack draft new -a gmail -t x@y.z -s "Re: …" -b - < body.txt
-zack draft new -a gmail --reply-to 4211 -b "Thanks, works for me."   # fills recipients, subject, threading
-zack draft list --status pending
-zack draft new -a gmail --forward 4211 -t x@y.z -s "Fwd: …" -b "FYI"   # includes the attachments
-zack draft new -a gmail -t x@y.z -s "Report" -b "Attached." --attach report.pdf   # --attach is repeatable
-zack draft send <id>                        # only if the user asked and policy allows
-zack followups                              # needs a reply from the user; --waiting: waits on others
-zack tag 4211 --add receipt,travel          # local tags on the conversation (--remove …)
-zack list --tag needs-reply -T              # by tag; `zack tags` lists them with counts
-zack note 4211 "Ada asks to move lunch to 1pm; reply needed by Friday."   # shown above the conversation
-zack snooze 4211 --until 2d                 # hide until then (3h, 1w, RFC 3339, a date); --off
-zack remind 4210 --at 3d                    # list under Waiting if nobody answered by then
-zack done 4211                              # handled: off the follow-up lists
-zack senders                                # who sends the most; find newsletters nobody reads
+zack brief                                 # start here: instructions, sync, unread by kind
+                                           # (lists/notifications one row per sender), follow-ups,
+                                           # and a cursor
+zack changes --since <cursor>              # later: only what changed; --wait 300 blocks for mail
+zack search 'in:inbox is:unread kind:personal'      # the query language, see below
+zack search 'from:ada invoice' --remote    # ask the servers: old mail never downloaded
+zack count 'in:inbox is:unread' --by kind  # numbers instead of rows (--by from|account|tag|day)
+zack read 4211                             # digested text: quotes, signatures, disclaimers and list
+                                           # footers cut (`cut` says what); --full for everything
+zack thread 4211 --bodies                  # the whole conversation, each message's new text only
+zack move --query 'in:inbox kind:list older:14d' --to archive --dry-run   # then without --dry-run
+zack tag 4211 4212 --add receipt           # local tags on conversations (--remove …)
+zack search 'kind:automated in:inbox' --format ids | zack flag - -f seen  # ids on stdin
+zack note 4211 "Ada asks to move lunch to 1pm; reply needed by Friday."
+zack snooze 4211 --until 2d                # also: remind --at 3d, done, followups [--waiting]
+zack draft new -a gmail --reply-to 4211 -b "Thanks, works for me."   # fills recipients, threading
+zack draft new -a gmail -t x@y.z -s "Report" -b "Attached." --attach report.pdf
 zack unsubscribe gmail news@shop.example --propose "40 mails, none opened"   # agents: suggest only
-zack watch --json                           # one line per new inbox message (triage loops)
-zack activity                               # what agents did (the user undoes with --undo <id>)
-zack cache                                  # index size and body cache usage
-zack cache --clear                          # drop cached bodies (the index stays); --budget MB to resize
-zack account folders gmail                  # server folders and which are synced
-zack account folders gmail --skip "Newsletters" --keep junk   # change what syncs (local only)
-zack account label work "Work" --tone orange # nickname and accent shown in zack (local only)
-zack account order work gmail               # the order accounts are listed in (sidebar, composer)
+zack view list                             # the user's custom inboxes (see below)
+zack changeset                             # your work so far, grouped as the user reviews it
 ```
+
+Output is lean JSON when piped: `from` as "Name <addr>", `unread`/`flagged` only when true,
+`kind` (personal, list, automated), `known` (the user has written to the sender). For lists,
+`--format tsv` is the most compact; `--fields id,from,subject` picks fields (`--fields all`).
+Message ids are stable; quote them back to the user so they can act on them too.
+
+Query language (search, count, `--query`, batch): words, `from:`, `to:`, `subject:`, `body:`,
+`OR`; `in:inbox` `-in:junk` `account:work`; `is:unread|read|flagged|snoozed`, `has:attachment`;
+`kind:personal|list|automated` (`-kind:list`); `tag:x` `-tag:x`; `known:yes|no`;
+`older:30d` `newer:2w` `before:2026-12-01` `after:…`. Unknown operators are errors, not matches.
 
 If a local search finds nothing, retry with `--remote` before telling the user it doesn't exist:
 the index holds only recent mail (the newest 2000 per folder, plus what was opened or found).
-Listing a folder past what is indexed fetches older mail automatically.
 
-Folder roles work across accounts (`-f inbox` is the unified inbox). Message ids are stable;
-quote them back to the user so they can act on them too.
+### Many actions: one batch, one changeset
+
+`zack batch` takes JSON lines on stdin (one result per line with `--format jsonl`; `--dry-run`
+first): `move`, `flag`, `tag`, `snooze`, `done` (by `ids`/`id`/`query`), `note`, `remind`,
+`draft`, `read`, `thread`, `search`. Everything a call changes is one changeset the user can
+review and undo as a unit; name a longer run with `--changeset triage-<date>` (or
+`ZACK_CHANGESET`) so all its calls group together.
+
+### Custom inboxes (views)
+
+The user's sidebar can hold views: a project, company or topic across accounts. A conversation
+is in a view when it matches the view's query or carries its tag (the view's id). Build them
+with the user, in their words turned into a query:
+
+```sh
+zack view set atlas --name "Atlas project" --query 'atlas OR from:atlas-systems.example' \
+  --about "The Atlas integration: contract, sandbox, research collaboration"
+zack view set ci --query 'from:ci.example' --on-new tag,skip-inbox   # a rule for new mail
+zack tag 4211 --add atlas                  # file a conversation the query misses
+```
+
+When you triage, read `zack view list`: tag new mail that fits a view's `about` but not its
+query with the view's id.
 
 ## MCP
 
-`zack mcp` serves the same operations over stdio:
+The CLI is the recommended interface (smaller output, query selection, batches). `zack mcp`
+serves the basics over stdio for clients that can't run commands:
 `claude mcp add zack -- zack mcp`. Tools: get_instructions (call first), list_accounts,
-list_folders, list_messages, search, read_message, get_thread (with tags and note), sync,
-set_flag, move_messages, tag_messages, list_tags, set_note, snooze, remind, list_followups,
-mark_followup_done, list_senders, propose_unsubscribe, wait_for_mail, create_draft, list_drafts,
-send_draft, delete_draft. `search` takes `remote: true`; `list_messages` takes `threads`, `tag`,
-`snoozed`.
+list_folders, list_messages, search, read_message, get_thread, sync, set_flag, move_messages,
+tag_messages, list_tags, set_note, snooze, remind, list_followups, mark_followup_done,
+list_senders, propose_unsubscribe, wait_for_mail, create_draft, list_drafts, send_draft,
+delete_draft.
 
 ## Triage (what users ask an agent for)
 
-1. `get_instructions`, then `sync`.
-2. Go through new inbox conversations: tag them (`receipt`, `travel`, `newsletter`, `needs-reply`
-   for first-contact mail from a real person that asks something), and write a 2-4 line note on
-   the ones that matter: who, what they want, by when.
-3. `list_followups` (needs_reply / waiting) for the "what do I owe / who owes me" summary; offer
-   reply drafts, never send them unasked.
-4. Suggest unsubscribing (`propose_unsubscribe`) from list senders the user never reads.
-5. Report back briefly. Everything you did is in Settings → Agents → What agents did.
+1. `zack brief` (it includes the user's instructions; follow them over your defaults).
+2. Lists and notifications come one row per sender: archive or tag them in bulk by query
+   (`--dry-run` first) instead of one by one.
+3. For mail from people: `zack thread <id> --bodies`, then tag (`needs-reply` for first contact
+   that asks something, a view's id when it belongs there) and write a 2-4 line note on the ones
+   that matter: who, what they want, by when.
+4. Offer reply drafts, never send them unasked. Suggest unsubscribing from lists the user never
+   reads (`--propose`).
+5. Do it as one named changeset (`--changeset triage-<date>`) and report back briefly: the user
+   sees and undoes it in Agent activity.
 
-For a standing loop, `wait_for_mail` (MCP) or `zack watch --json` wakes you on new mail.
+For a standing loop: keep the cursor from `brief` and call `zack changes --since <cursor>
+--wait 300`.
+
+When `zack serve` runs, CLI calls run inside it (warm sessions, no start-up cost); nothing to do.
 
 ## Web app
 

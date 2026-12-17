@@ -116,3 +116,54 @@ CREATE TABLE IF NOT EXISTS senders (
     method          TEXT,
     PRIMARY KEY (account, address)
 );
+
+-- Groups of agent actions that the user reviews and undoes as one unit (a batch, a triage run).
+CREATE TABLE IF NOT EXISTS changesets (
+    id    INTEGER PRIMARY KEY,
+    at    INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    title TEXT NOT NULL,
+    -- Agents name a run (ZACK_CHANGESET) to group several calls.
+    name  TEXT
+);
+
+-- Change feed (`zack changes --since`): what happened to messages, in order.
+CREATE TABLE IF NOT EXISTS changes (
+    seq        INTEGER PRIMARY KEY,
+    kind       TEXT NOT NULL,
+    message    INTEGER NOT NULL,
+    folder_id  INTEGER,
+    message_id TEXT
+);
+CREATE TRIGGER IF NOT EXISTS changes_new AFTER INSERT ON messages BEGIN
+    INSERT INTO changes (kind, message, folder_id, message_id) VALUES ('new', new.id, new.folder_id, new.message_id);
+END;
+CREATE TRIGGER IF NOT EXISTS changes_flags AFTER UPDATE OF flags ON messages WHEN old.flags != new.flags BEGIN
+    INSERT INTO changes (kind, message, folder_id, message_id) VALUES ('flags', new.id, new.folder_id, new.message_id);
+END;
+CREATE TRIGGER IF NOT EXISTS changes_removed AFTER DELETE ON messages BEGIN
+    INSERT INTO changes (kind, message, folder_id, message_id) VALUES ('removed', old.id, old.folder_id, old.message_id);
+END;
+
+-- Addresses you have written to (recipients of your sent mail), per account: "known" senders.
+CREATE TABLE IF NOT EXISTS contacts (
+    account TEXT NOT NULL,
+    email   TEXT NOT NULL,
+    PRIMARY KEY (account, email)
+) WITHOUT ROWID;
+
+-- How far each custom inbox's rule has looked at new mail (a `changes` sequence number).
+CREATE TABLE IF NOT EXISTS view_hooks (
+    view TEXT PRIMARY KEY,
+    seq  INTEGER NOT NULL
+);
+
+-- The latest agent or rule action on each conversation (for markers in lists and the reader).
+CREATE TABLE IF NOT EXISTS agent_touch (
+    account    TEXT NOT NULL,
+    thread_key TEXT NOT NULL,
+    changeset  INTEGER,
+    actor      TEXT NOT NULL,
+    at         INTEGER NOT NULL,
+    PRIMARY KEY (account, thread_key)
+) WITHOUT ROWID;

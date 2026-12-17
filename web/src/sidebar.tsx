@@ -16,6 +16,9 @@ import {
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@zonsh/ui";
 import {
   ArchiveIcon,
+  BotIcon,
+  LayersIcon,
+  PlusIcon,
   ClockIcon,
   HourglassIcon,
   MessageIcon,
@@ -34,11 +37,15 @@ import {
 import type { Folder, Role } from "./api";
 import { Mark, Wordmark } from "./logo";
 import { useLook } from "./look";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "./api";
 import {
   type View,
+  customView,
   folderView,
   mailboxes,
   tagView,
+  useViews,
   useAccountLooks,
   useAccountOrder,
   useAccounts,
@@ -61,7 +68,14 @@ const icons = {
   needs: MessageIcon,
   waiting: HourglassIcon,
   snoozed: ClockIcon,
+  activity: BotIcon,
 } as const;
+
+/** Changesets newer than the last time Agent activity was opened. */
+const SEEN = "zack-activity-seen";
+export const markActivitySeen = (id: number) => {
+  if (id > Number(localStorage.getItem(SEEN) ?? 0)) localStorage.setItem(SEEN, String(id));
+};
 
 const roleIcon: Partial<Record<Role, typeof InboxIcon>> = {
   inbox: InboxIcon,
@@ -87,6 +101,11 @@ export function AppSidebar() {
   const tags = useTags().data ?? [];
   const order = useAccountOrder();
   const needs = useFollowups("needs_reply").data?.length ?? 0;
+  const views = useViews().data ?? [];
+  const { editView } = useApp();
+  const recent = useQuery({ queryKey: ["changesets", "recent"], queryFn: () => api.changesets(undefined, 20) }).data ?? [];
+  const seen = Number(localStorage.getItem(SEEN) ?? 0);
+  const fresh = view.id === "activity" ? 0 : recent.filter((c) => c.id > seen).length;
 
   const item = (v: View, badge?: number) => {
     const Icon = icons[v.id as keyof typeof icons] ?? (v.id.startsWith("tag:") ? TagIcon : FolderIcon);
@@ -133,10 +152,53 @@ export function AppSidebar() {
           {item(mailboxes.trash)}
         </SidebarGroup>
         <SidebarGroup>
+          <div className="flex items-center justify-between pe-1 group-data-[collapsible=icon]/sidebar:hidden">
+            <SidebarGroupLabel>Views</SidebarGroupLabel>
+            <Tooltip>
+              <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label="New view" onClick={() => editView()} />}>
+                <PlusIcon />
+              </TooltipTrigger>
+              <TooltipContent>New view: mail about a project, company or topic, across accounts</TooltipContent>
+            </Tooltip>
+          </div>
+          {views.map((v) => {
+            const cv = customView(v);
+            return (
+              <SidebarItem
+                key={cv.id}
+                href={`#${cv.id}`}
+                current={view.id === cv.id}
+                onClick={(e) => {
+                  e.preventDefault();
+                  setView(cv);
+                }}
+              >
+                <LayersIcon style={v.tone ? { color: `var(--tone-${v.tone})` } : undefined} />
+                {v.name}
+                {v.unread ? <SidebarMenuBadge>{count(v.unread)}</SidebarMenuBadge> : null}
+              </SidebarItem>
+            );
+          })}
+          {views.length === 0 && (
+            <SidebarItem
+              href="#new-view"
+              className="text-muted-foreground"
+              onClick={(e) => {
+                e.preventDefault();
+                editView();
+              }}
+            >
+              <PlusIcon />
+              New view
+            </SidebarItem>
+          )}
+        </SidebarGroup>
+        <SidebarGroup>
           <SidebarGroupLabel>Follow up</SidebarGroupLabel>
           {item(mailboxes.needs, needs)}
           {item(mailboxes.waiting)}
           {item(mailboxes.snoozed)}
+          {item(mailboxes.activity, fresh)}
         </SidebarGroup>
         {tags.length > 0 && (
           <SidebarGroup>

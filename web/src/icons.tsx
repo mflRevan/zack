@@ -50,6 +50,10 @@ export {
   TerminalIcon,
   UserIcon,
   WarningIcon,
+  LayersIcon,
+  WorkflowIcon,
+  ArrowRightIcon,
+  UndoIcon,
 } from "licht-icons/react";
 
 export {

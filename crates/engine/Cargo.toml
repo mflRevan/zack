@@ -12,6 +12,7 @@ zack-mime.workspace = true
 zack-store.workspace = true
 zack-imap.workspace = true
 zack-smtp.workspace = true
+zack-sim.workspace = true
 zack-oauth.workspace = true
 ureq.workspace = true
 keyring.workspace = true
