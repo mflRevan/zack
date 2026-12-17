@@ -1,0 +1,235 @@
+//! Keep zack running on this machine: start `zack serve` at login, or in the background now.
+//!
+//! - Windows: a value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+//! - macOS: a launchd agent in `~/Library/LaunchAgents`
+//! - Linux: a systemd user unit in `~/.config/systemd/user`
+//!
+//! The command carries `--home` when zack runs on a non-default profile (`ZACK_HOME`), so the
+//! started server uses the same files.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde::Serialize;
+
+#[cfg(not(target_os = "macos"))]
+const NAME: &str = "zack";
+#[cfg(target_os = "macos")]
+const LABEL: &str = "sh.zack.serve";
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ServiceStatus {
+    /// zack starts when you log in.
+    pub installed: bool,
+    /// How: `login item`, `launchd`, `systemd`.
+    pub kind: &'static str,
+    /// The registered command line, when installed.
+    pub command: Option<String>,
+    /// Where the background server writes its log.
+    pub log: Option<String>,
+}
+
+/// The arguments of the server zack starts in the background.
+fn serve_args(home: Option<&Path>) -> Vec<String> {
+    let mut args = vec![];
+    if let Some(h) = home {
+        args.push("--home".into());
+        args.push(h.display().to_string());
+    }
+    args.push("serve".into());
+    args
+}
+
+fn exe() -> Result<PathBuf, String> {
+    std::env::current_exe().map_err(|e| format!("can't find the zack executable: {e}"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn quote(s: &str) -> String {
+    if s.contains(' ') || s.contains('"') { format!("\"{}\"", s.replace('"', "\\\"")) } else { s.to_string() }
+}
+
+/// Start `zack serve` detached from this terminal, logging to `log`. Returns its process id.
+pub fn spawn_detached(home: Option<&Path>, log: &Path) -> Result<u32, String> {
+    if let Some(dir) = log.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let file = std::fs::OpenOptions::new().create(true).append(true).open(log).map_err(|e| e.to_string())?;
+    let err = file.try_clone().map_err(|e| e.to_string())?;
+    let mut cmd = Command::new(exe()?);
+    cmd.args(serve_args(home)).stdin(Stdio::null()).stdout(file).stderr(err);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+        cmd.creation_flags(0x0000_0008 | 0x0000_0200 | 0x0800_0000);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    cmd.spawn().map(|c| c.id()).map_err(|e| format!("couldn't start zack serve: {e}"))
+}
+
+#[cfg(windows)]
+mod imp {
+    use super::*;
+
+    const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+
+    fn reg(args: &[&str]) -> Result<String, String> {
+        use std::os::windows::process::CommandExt;
+        let out = Command::new("reg").args(args).creation_flags(0x0800_0000).output().map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    }
+
+    pub fn status() -> ServiceStatus {
+        let command = reg(&["query", KEY, "/v", NAME]).ok().and_then(|out| {
+            out.lines()
+                .find(|l| l.trim_start().starts_with(NAME))
+                .and_then(|l| l.split("REG_SZ").nth(1))
+                .map(|c| c.trim().to_string())
+        });
+        ServiceStatus { installed: command.is_some(), kind: "login item", command, log: None }
+    }
+
+    pub fn install(home: Option<&Path>) -> Result<(), String> {
+        // `zack serve --detach` starts the server without a console window and returns.
+        let mut parts = vec![quote(&exe()?.display().to_string())];
+        parts.extend(serve_args(home).iter().map(|a| quote(a)));
+        parts.push("--detach".into());
+        reg(&["add", KEY, "/v", NAME, "/t", "REG_SZ", "/d", &parts.join(" "), "/f"]).map(|_| ())
+    }
+
+    pub fn uninstall() -> Result<(), String> {
+        if !status().installed {
+            return Ok(());
+        }
+        reg(&["delete", KEY, "/v", NAME, "/f"]).map(|_| ())
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod imp {
+    use super::*;
+
+    fn plist() -> Result<PathBuf, String> {
+        let home = std::env::var_os("HOME").ok_or("HOME isn't set")?;
+        Ok(PathBuf::from(home).join("Library/LaunchAgents").join(format!("{LABEL}.plist")))
+    }
+
+    fn xml(s: &str) -> String {
+        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    }
+
+    pub fn status() -> ServiceStatus {
+        let path = plist().ok();
+        let installed = path.as_ref().is_some_and(|p| p.exists());
+        ServiceStatus {
+            installed,
+            kind: "launchd",
+            command: installed.then(|| path.unwrap().display().to_string()),
+            log: Some("~/Library/Logs/zack.log".into()),
+        }
+    }
+
+    pub fn install(home: Option<&Path>) -> Result<(), String> {
+        let path = plist()?;
+        let mut args = vec![exe()?.display().to_string()];
+        args.extend(serve_args(home));
+        let args: String = args.iter().map(|a| format!("<string>{}</string>", xml(a))).collect();
+        let log = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Library/Logs/zack.log");
+        let body = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>{LABEL}</string>
+<key>ProgramArguments</key><array>{args}</array>
+<key>RunAtLoad</key><true/>
+<key>StandardOutPath</key><string>{log}</string>
+<key>StandardErrorPath</key><string>{log}</string>
+</dict></plist>
+"#,
+            log = xml(&log.display().to_string())
+        );
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&path, body).map_err(|e| e.to_string())?;
+        let _ = Command::new("launchctl").args(["load", "-w"]).arg(&path).status();
+        Ok(())
+    }
+
+    pub fn uninstall() -> Result<(), String> {
+        let path = plist()?;
+        if path.exists() {
+            let _ = Command::new("launchctl").args(["unload", "-w"]).arg(&path).status();
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+mod imp {
+    use super::*;
+
+    fn unit() -> Result<PathBuf, String> {
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+            .ok_or("HOME isn't set")?;
+        Ok(base.join("systemd/user").join(format!("{NAME}.service")))
+    }
+
+    pub fn status() -> ServiceStatus {
+        let path = unit().ok();
+        let installed = path.as_ref().is_some_and(|p| p.exists());
+        ServiceStatus {
+            installed,
+            kind: "systemd",
+            command: installed.then(|| path.unwrap().display().to_string()),
+            log: Some("journalctl --user -u zack".into()),
+        }
+    }
+
+    pub fn install(home: Option<&Path>) -> Result<(), String> {
+        let path = unit()?;
+        let mut cmd = vec![quote(&exe()?.display().to_string())];
+        cmd.extend(serve_args(home).iter().map(|a| quote(a)));
+        let body = format!(
+            "[Unit]\nDescription=zack mail (web UI and API)\nAfter=network-online.target\n\n[Service]\nExecStart={}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n",
+            cmd.join(" ")
+        );
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&path, body).map_err(|e| e.to_string())?;
+        let ok = Command::new("systemctl").args(["--user", "enable", "--now", "zack.service"]).status();
+        match ok {
+            Ok(s) if s.success() => Ok(()),
+            _ => Err(format!("wrote {}, but `systemctl --user enable --now zack.service` failed", path.display())),
+        }
+    }
+
+    pub fn uninstall() -> Result<(), String> {
+        let path = unit()?;
+        if path.exists() {
+            let _ = Command::new("systemctl").args(["--user", "disable", "--now", "zack.service"]).status();
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+}
+
+pub use imp::{install, status, uninstall};
+
+/// The profile directory to pass on, when zack runs on a non-default one.
+pub fn current_home() -> Option<PathBuf> {
+    std::env::var_os("ZACK_HOME").map(PathBuf::from)
+}

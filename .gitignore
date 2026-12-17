@@ -1,0 +1,11 @@
+/target
+*.db
+*.db-*
+.env
+/web/node_modules
+/web/dist
+# The wipe board lives on the `wipe` branch; this is its working copy.
+/.wipe/
+
+# Private agent notes (machine/user specific); see CLAUDE.md for the shared ones.
+/CLAUDE.local.md

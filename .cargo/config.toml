@@ -1,0 +1,7 @@
+# rust-lld ships with the toolchain and links much faster than MSVC link.exe.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
+
+[alias]
+t = "test --workspace --quiet"
+c = "clippy --workspace --all-targets --quiet -- -D warnings"

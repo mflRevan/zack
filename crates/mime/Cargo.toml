@@ -1,0 +1,11 @@
+[package]
+name = "zack-mime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+zack-core.workspace = true
+mail-parser.workspace = true
