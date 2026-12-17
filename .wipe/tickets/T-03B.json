@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "T-03B",
+  "uid": "ba22afdac6f24bd1",
+  "title": "Custom inboxes (views) with hooks, across accounts",
+  "body": "Part of @T-030.\n\nCustom inboxes in the sidebar, beyond the global inbox: a project, a company, a topic, spanning accounts.\n\n- [ ] A view = name + query (the bulk query language) + optional accounts; stored in config; shows in the sidebar with unread counts\n- [ ] Optional hook: new mail matching the view's rule gets a tag/moves automatically (deterministic), so the view also catches mail an agent classified with the tag\n- [ ] CLI: `zack view add|edit|rm|list|show` (agents create and tune them with the user, in plain language turned into a query)\n- [ ] Web UI: views in the sidebar, create/edit dialog with a live preview of matching mail",
+  "priority": "p1",
+  "labels": [
+    "feature",
+    "ui"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nViews in config: name, query, plain-language about (agents tag matching mail with the view id), accounts, tone, rule for new mail (tag / skip inbox / mark read) run after syncs as actor 'rule' and logged as changesets. `zack view list|show|set|rm|apply`, /api/views, ?view= on messages. Web: Views in the sidebar, editor dialog with live preview, Edit view in the header.\n\n**Tested**\n\n- rule on newly delivered mail (engine test)\n- create/edit in the UI on simulated data\n\n**Not tested**\n\n- views over very large mailboxes (membership is computed per request)",
+      "created": "2026-12-17T17:57:45.604699000Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.862773000Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T17:57:45.604699000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.862773000Z",
+  "updated": "2026-12-17T17:57:45.604699000Z"
+}

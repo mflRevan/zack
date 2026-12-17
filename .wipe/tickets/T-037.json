@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "T-037",
+  "uid": "42ac4109ed884b62",
+  "title": "Incremental reads (changes --since) and one-call brief",
+  "body": "Part of @T-02F.\n\n- [ ] `zack changes --since <cursor>`: what is new, re-flagged, moved or removed since the cursor, plus the next cursor; `--wait` blocks until something changes\n- [ ] `zack brief --budget N`: one call to get oriented (instructions, sync, unread grouped by sender/list with lists collapsed, follow-ups), cut to fit a token budget",
+  "priority": "p2",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nChange feed (`zack changes --since <cursor> [--wait]`) from triggers on messages (new/flags/removed), net per message, bounded table. `zack brief --budget`: instructions, inbox+sent sync of all accounts in parallel, unread by kind, lists/notifications one row per sender, follow-ups, cursor.\n\n**Tested**\n\n- feed after flag/remove; brief within budget\n\n**Not tested**\n\n- --wait against real IDLE servers",
+      "created": "2026-12-17T17:57:45.413032000Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.673231000Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T17:57:45.413032000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.673231000Z",
+  "updated": "2026-12-17T17:57:45.413032000Z"
+}

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "T-039",
+  "uid": "e29744e0bb6e4204",
+  "title": "Self-explaining CLI: help, examples, conventions, skill",
+  "body": "Part of @T-02F.\n\n- [ ] Every command has a one-line summary, examples in `--help`, and consistent flags (`-n`, `-a`, `-f`, `--json`, `--format`, `-` for stdin)\n- [ ] `zack help agents`: a compact guide for agents (the conventions, the query language, how to batch), so the skill can stay short\n- [ ] Skill (`skills/zack/SKILL.md`) updated to the new surface",
+  "priority": "p2",
+  "labels": [
+    "agentic",
+    "improvement"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\n`zack guide` (one-page agent manual compiled in), examples in --help of the main commands, skill rewritten around brief/query/batch/changesets/views; README and CLAUDE.md updated.\n\n**Tested**\n\n- guide/skill read through against the commands\n\n**Not tested**\n\n-",
+      "created": "2026-12-17T17:57:45.510599000Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.767426000Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T17:57:45.510599000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.767426000Z",
+  "updated": "2026-12-17T17:57:45.510599000Z"
+}

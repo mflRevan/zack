@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "id": "T-03A",
+  "uid": "7897966ddfa64fdf",
+  "title": "Changesets: review, diff and undo agent work as one unit",
+  "body": "Part of @T-030.\n\n- [ ] Activity entries grouped into changesets (a batch, a triage run with `--changeset <name>`/`ZACK_CHANGESET`); each changeset has a title, actor, time and its entries\n- [ ] Undo a whole changeset in one go (in reverse order); undo single entries still works\n- [ ] Web UI: an \"Agent activity\" view in the sidebar listing changesets; opening one shows a readable diff (what moved where, tags added/removed, notes written, drafts created) linking to the affected conversations; undo all / undo item\n- [ ] Conversations changed by an agent show it (a subtle marker + \"what the agent did\" in the reader)\n- [ ] History is browsable manually (filter by agent/day/action)",
+  "priority": "p1",
+  "labels": [
+    "agentic",
+    "feature",
+    "ui"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nActivity entries carry a changeset (one per CLI call / batch / MCP call, or a named run via --changeset/ZACK_CHANGESET) and structured detail; bulk tag/snooze/done log one entry with a combined undo. `zack changeset [id] [--undo]`, /api/changesets. Web: Agent activity screen with readable diff, open-conversation links, per-entry and whole-run undo; markers on conversations agents touched (list and reader).\n\n**Tested**\n\n- undo of move/tag/snooze/note/draft changesets on sim\n- UI checked in the browser on simulated data (light/dark)\n\n**Not tested**\n\n- narrow-width layout (browser couldn't resize)",
+      "created": "2026-12-17T17:57:45.558183000Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.814907000Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T17:57:45.558183000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.814907000Z",
+  "updated": "2026-12-17T17:57:45.558183000Z"
+}

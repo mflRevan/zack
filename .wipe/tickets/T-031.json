@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "T-031",
+  "uid": "3a816cfa68654e67",
+  "title": "Dev environment: simulated accounts and mail (sim backend + seed)",
+  "body": "Part of @T-02F.\n\nA dev environment with simulated accounts and mail, so nobody develops or measures on real mailboxes.\n\n- [ ] `sim` backend (new crate implementing `MailSource`/`MailTransport`): a local mail server in a SQLite file with IMAP-like semantics (UIDs, UIDVALIDITY, flags, folders with roles), optional simulated round-trip latency\n- [ ] Sending through a sim account delivers to the recipients' sim mailboxes (cross-account threads work end to end)\n- [ ] `zack dev seed`: realistic synthetic mail across several accounts (personal threads with quoted replies and signatures, newsletters with List-Id/List-Unsubscribe, receipts, notifications, calendar invites, a project spanning accounts), deterministic from a seed\n- [ ] `zack dev deliver`: inject new mail while zack runs (for watch/changes/hooks)\n- [ ] Documented in the README / CLAUDE.md dev loop",
+  "priority": "p1",
+  "labels": [
+    "feature",
+    "backend"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nNew crate `zack-sim`: a mail server in a local SQLite file with IMAP semantics (UIDs, UIDVALIDITY, flags, roles, moves, IDLE-like waiting), optional simulated round trip. `zack dev seed|deliver|latency|status|reset` (hidden command); seeding refuses profiles with real accounts. Synthetic mail: threads with quoted replies, signatures and disclaimers, newsletters with List headers, notifications, receipts, invites, attachments, spam, a project spanning two accounts.\n\n**Tested**\n\n- sim unit tests (sync, snapshot, move, delivery, search)\n- engine scenarios on sim accounts (bulk move + undo, view rule, change feed, digest, read policy)\n- seeded profiles used for all manual checks and benchmarks\n\n**Not tested**\n\n- macOS/Linux CI run of the new crate",
+      "created": "2026-12-17T17:57:45.126185000Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.384967000Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T16:53:32.461644000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "In Progress"
+    },
+    {
+      "ts": "2026-12-17T17:57:45.126185000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.384967000Z",
+  "updated": "2026-12-17T17:57:45.126185000Z"
+}

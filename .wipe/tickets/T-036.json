@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "T-036",
+  "uid": "d6b2abc32c7a4140",
+  "title": "zack batch: many operations in one call, one changeset",
+  "body": "Part of @T-02F.\n\n- [ ] `zack batch`: JSON lines of operations on stdin, run in one process with one store transaction where possible, server writes grouped per folder\n- [ ] The whole batch is one changeset (see @T-030): one entry the user reviews and undoes as a unit\n- [ ] Per-op results streamed back as JSON lines; failures don't abort the rest unless `--atomic`",
+  "priority": "p1",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\n`zack batch`: JSON lines in, one result per op (move, flag, tag, snooze, done, note, remind, draft, read, thread, search); failures are reported in place; `--dry-run`. The whole call is one changeset.\n\n**Tested**\n\n- mixed batch with a failing op; undo of the resulting changeset\n\n**Not tested**\n\n- very large batches (thousands of ops)",
+      "created": "2026-12-17T17:57:45.364202000Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.625407000Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T17:57:45.364202000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.625407000Z",
+  "updated": "2026-12-17T17:57:45.364202000Z"
+}

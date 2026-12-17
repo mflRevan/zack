@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "T-035",
+  "uid": "1887496d1c404c95",
+  "title": "Bulk: query selection, stdin ids, dry-run, aggregations",
+  "body": "Part of @T-02F.\n\n- [ ] Select by query anywhere ids are taken: `zack move --query 'from:news@ older:30d' --to archive`, with `--dry-run` returning the count and a sample\n- [ ] Ids on stdin (`-`) for every command that changes mail; `list --format ids` to pipe\n- [ ] Query language: `older:`/`newer:`, `is:unread`, `has:attachment`, `kind:list`, `tag:`, `account:`, `in:` on top of the existing from:/to:/subject:/body:\n- [ ] Aggregations: `search --count`, `--group-by from|kind|tag|account`",
+  "priority": "p1",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nQuery language (in:, account:, is:, has:, kind:, tag:/-tag:, known:, older:/newer:, before:/after: plus full text); unknown operators are errors. Every mutating command takes ids, `-` (stdin) or `--query`, with `--dry-run` (count + sample) and `--max`. `zack count [--by from|kind|account|folder|tag|day]`. Web search box understands the same language.\n\n**Tested**\n\n- parser and filters unit-tested; bulk move/tag/snooze/flag on sim\n\n**Not tested**\n\n-",
+      "created": "2026-12-17T17:57:45.317169000Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.576747000Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T17:57:45.317169000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.576747000Z",
+  "updated": "2026-12-17T17:57:45.317169000Z"
+}

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "T-02F",
+  "uid": "aa33e045a21d4541",
+  "title": "Epic: Agent toolset: lean, fast, bulk, measured",
+  "body": "zack is driven by agents through its CLI. Every call costs the agent latency and context. This epic makes the toolset itself efficient: lean, self-explaining output, digested bodies, bulk actions and chaining, incremental reads, and low latency. The intelligence stays with the agent's harness; zack does not build a memory or judgment layer of its own.\n\nThe CLI is the recommended interface (MCP is low priority): standard conventions (`--help` with examples, `-` for stdin, JSON when piped, exit codes) so agents rely on what they already know about CLIs.\n\nEvery change is measured against a baseline on the simulated dev environment: latency per command, and output size in bytes and approximate tokens for typical agent tasks.",
+  "priority": "p1",
+  "labels": [
+    "epic",
+    "agentic"
+  ],
+  "comments": [],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.289940000Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.289940000Z",
+  "updated": "2026-12-17T16:53:09.289940000Z"
+}

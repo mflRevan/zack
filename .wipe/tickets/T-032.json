@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "id": "T-032",
+  "uid": "138db3ee74224685",
+  "title": "Benchmark: latency and context size of agent tasks",
+  "body": "Part of @T-02F.\n\nA repeatable benchmark on the sim environment: latency per command and output size (bytes, approx. tokens) for typical agent tasks (orient, triage the inbox, read a long thread, bulk archive newsletters). Baseline recorded before the toolset changes, results after, kept in `docs/`.",
+  "priority": "p1",
+  "labels": [
+    "agentic"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\n`scripts/bench.py`: agent tasks as CLI call sequences on a seeded profile, baseline vs lean, with and without `zack serve`, simulated latency. Results in docs/agent-toolset.md and docs/bench/.\n\n**Tested**\n\n- runs at 0 and 40 ms; baseline binary kept out of tree\n\n**Not tested**\n\n- real providers (by design)",
+      "created": "2026-12-17T17:57:45.174211000Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.433379000Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T17:57:45.174211000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.433379000Z",
+  "updated": "2026-12-17T17:57:45.174211000Z"
+}

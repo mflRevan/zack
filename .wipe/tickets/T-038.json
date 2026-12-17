@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "T-038",
+  "uid": "27bcecf92f584bfd",
+  "title": "Latency: CLI through a running zack serve; body prefetch",
+  "body": "Part of @T-02F.\n\n- [ ] CLI talks to a running `zack serve` over loopback when there is one (no config/keychain/DB open per call; warm, logged-in IMAP sessions); falls back to in-process\n- [ ] Measure cold vs warm per command on the sim backend with simulated latency\n- [ ] Prefetch bodies of new inbox mail during sync so the first read is local",
+  "priority": "p2",
+  "labels": [
+    "agentic",
+    "improvement"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\n`zack serve` writes serve.json; CLI calls with machine output are POSTed to /api/cli (local channel, profile token required) and run in the server with warm sessions; falls back to in-process. Per-account server writes run in parallel; store writes batched in transactions.\n\n**Tested**\n\n- bench: 2.62 s -> 1.46 s (in-process) -> 1.14 s (serve) at 40 ms\n- ZACK_DIRECT=1 bypass\n\n**Not tested**\n\n- concurrent forwarded calls from several agents\n- body prefetch for new inbox mail (unchanged; sync already prefetches the newest 40)",
+      "created": "2026-12-17T17:57:45.461457000Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.720911000Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T17:57:45.461457000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.720911000Z",
+  "updated": "2026-12-17T17:57:45.461457000Z"
+}

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "T-033",
+  "uid": "40aea81f07d9410a",
+  "title": "Lean output: --fields and --format json|jsonl|tsv|ids",
+  "body": "Part of @T-02F.\n\n- [ ] `--fields id,from,subject,...` projection on every listing (list, search, thread, followups, changes)\n- [ ] `--format json|jsonl|tsv|ids` (tsv: one header row, no repeated keys; ids: one per line for piping)\n- [ ] Compact addresses (`\"Ada <ada@x.com>\"`) in lean modes\n- [ ] Default JSON drops fields agents rarely need (folder paths stay available via --fields)",
+  "priority": "p1",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nGlobal `--format json|jsonl|tsv|ids|text` and `--fields` (`all` for everything); message rows are projected to a lean shape (compact addresses, boolean flags only when set, no size/to by default); JSON keys keep their order.\n\n**Tested**\n\n- tsv/ids/jsonl on list, search, followups, brief, batch\n- unknown field names are errors\n\n**Not tested**\n\n- MCP output (separate ticket)",
+      "created": "2026-12-17T17:57:45.221734000Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.481115000Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T17:57:45.221734000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.481115000Z",
+  "updated": "2026-12-17T17:57:45.221734000Z"
+}

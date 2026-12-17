@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "T-034",
+  "uid": "1519e7bec3d7488c",
+  "title": "Digested bodies: clean text, new-only threads, header facts",
+  "body": "Part of @T-02F.\n\n- [ ] `read --text`: body without quoted replies, signatures, legal footers, tracking/unsubscribe boilerplate; `--max-chars` caps it\n- [ ] `thread --bodies --new-only`: each message's new text only (quotes of earlier messages removed)\n- [ ] Header facts on summaries: `kind` (personal, list, automated), `known` (you have written to this sender), `reply_to_me`, `invite` — cheap, deterministic, no AI\n- [ ] `attachment text <id> <n>`: text of text-like attachments on demand",
+  "priority": "p1",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\n`zack_mime::digest` cuts quoted history (attributions, Outlook headers, interleaved quotes), signatures, legal disclaimers and list footers and reports what it cut. `read` is digested by default (`--full`), `thread --bodies` gives every message's new text. Summaries carry `kind` (personal/list/automated) and `known` (you wrote to the sender).\n\n**Tested**\n\n- digest unit tests incl. top-posting, interleaving, Outlook, footers\n- 4-message thread: 5 calls / 5.8 KB -> 1 call / 1.6 KB\n\n**Not tested**\n\n- non-English quote headers beyond de/fr/es/it\n- attachment text extraction (not built)",
+      "created": "2026-12-17T17:57:45.269212000Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.529262000Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-17T17:57:45.269212000Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.529262000Z",
+  "updated": "2026-12-17T17:57:45.269212000Z"
+}
