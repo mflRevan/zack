@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>zack</title>
+  </head>
+  <body>
+    <script>
+      // The chosen look before first paint: its name, design, preset stylesheet and light/dark, as
+      // the app last saved them (look.tsx). In <body> so the stylesheet lands after the bundle's.
+      (function () {
+        var r = document.documentElement;
+        try {
+          var id = localStorage.getItem("zack-look") || "platinum";
+          r.setAttribute("data-look", id);
+          var b = JSON.parse(localStorage.getItem("zack-look-boot") || "null");
+          if (b && b.id === id) {
+            if (b.design && b.design !== "zon") r.setAttribute("data-design", b.design);
+            if (b.css) {
+              var s = document.createElement("style");
+              s.id = "zack-boot";
+              s.textContent = b.css;
+              document.head.appendChild(s);
+            }
+          }
+          var t = localStorage.getItem("zon-theme");
+          var d = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+          r.classList.toggle("dark", d);
+        } catch (e) {}
+      })();
+    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

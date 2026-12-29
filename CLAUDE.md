@@ -1,0 +1,27 @@
+# zack: notes for agents working on this repo
+
+- Workspace of small crates under `crates/`; dependency direction: core ← mime ← store ← {imap, smtp, sim} ← engine ← {mcp, web} ← cli ← app. Keep `core` dependency-light.
+- All behaviour and policy go in `engine`; `cli` and `mcp` are thin. Agent permission checks: `Engine::permits` / `send_draft(.., Actor::Agent)`.
+- New protocol: implement `zack_core::source::{MailSource, MailTransport}` in a new crate, add a variant to `engine/src/backend.rs` and `core::config::Backend`.
+- Fast loop: `cargo t` (tests), `cargo c` (clippy -D warnings), `cargo fmt`. Test a single crate with `cargo test -q -p zack-store`.
+- Use `ZACK_HOME=<tmpdir>` when running the binary so real config/keychain stay untouched. `zack dev seed` fills such a profile with simulated accounts and mail (crates/sim); `zack dev deliver` adds new mail, `zack dev latency <ms>` simulates a slow server. Never develop or benchmark on real accounts.
+- Agent toolset: the CLI is the agent interface (MCP is secondary). Keep output lean (`cli/src/output.rs` projects message rows), keep `cli/src/guide.md` (`zack guide`) and the skill in sync with the commands, and measure changes with `scripts/bench.py` (docs/agent-toolset.md has the numbers).
+- Agent and rule actions are grouped into changesets (`Engine::in_changeset`; one per CLI call, batch or `ZACK_CHANGESET` run). Log with `detail` items (`thread_item`) so the UI can show a readable diff.
+- Never put credentials in config or tests; secrets go through `Secrets` (keychain, or `ZACK_SECRET_<ID>`).
+- Frontend: `web/` (React 19, zon/ui, Tailwind 4, Vite 8, TypeScript 7). Read `.claude/skills/zon-ui/SKILL.md` before UI work; follow its rules (tokens, materials, one primary, Licht for headings, Geist is our body font via `--font-body`).
+- Web loop: `pnpm --dir web build` then refresh (debug `zack serve` reads `web/dist` from disk), or `pnpm --dir web dev` against a running `zack serve`. Check with `pnpm --dir web check`.
+- The agent skill lives in `skills/zack/SKILL.md` and is compiled into the binary (`zack skill`); keep it in sync with CLI changes.
+- Work is tracked on the wipe board (`wipe status`; agent identity `claude`). Epics (label `epic`) live only in the **Epics** list; Backlog/Todo/In Progress/Review hold individual feature/bug tickets, each starting with `Part of @T-xxx` to link its epic. Move a ticket to in-progress before working on it, `wipe ticket submit <id> --tested ... --untested ...` when done, `wipe commit -m ...` to publish board changes.
+- Icons come only from `web/src/icons.tsx` (Licht Icons); never import lucide-react directly. Key actions use the `lit` / `lit-ghost` material classes (looks.css).
+- Private, machine-specific notes go in `CLAUDE.local.md` (gitignored), never here.
+- The repo and its wipe board (branch `wipe`) are public: commit messages, tickets, comments and attachments carry no personal data (real addresses, names, institutions, hostnames/tailnet names, mail subjects or senders, tokens, local paths, screenshots of real mail). Write "a university Exchange account", `you@example.com`, `<device>.ts.net`.
+- Agentic state (tags, notes, snooze, follow-up "done") is keyed by account + thread key, not message ids (ids change on move/re-sync). Agent actions go through `Engine` methods taking `Actor`, which check policy and log to the activity log with an undo recipe; the CLI acts as an agent with `--as-agent`.
+- Other zack processes (an agent's `zack mcp`) change the DB behind the web server; it polls `PRAGMA data_version` and emits `Event::Activity` so tabs refresh.
+- Remote access: one listener per trust channel (local `port`, Tailscale `port+1`, token `port+2`); never trust forwarded headers on another channel. Never `tailscale serve reset` or take another app's serve port.
+- React Query: everything under the `["messages"]` key is a paged (infinite) list that mail actions patch in place; put other data under its own key.
+- Don't `React.lazy` a component that mounts a tiptap editor (a time-sliced retry render outlives useEditor's 1 ms destroy timer); load the module first.
+- macOS CI runs clippy too: gate platform-only helpers with `cfg` or they fail as dead code there.
+- Desktop app: `app/` (Tauri 2) runs the engine and web server in its own process and shows the web UI; its window gets no Tauri commands (what the UI needs goes through `/api`, e.g. `/api/update`). It is outside `default-members`: check it with `cargo app-check` and `cargo test -p zack-app`. Builds: `scripts/build_app.py`; `scripts/smoke_app.py` and `scripts/update_check.py` install and update one for real. Release logic lives in `scripts/release.py` (tested by `scripts/test_release.py`), not in workflow YAML.
+- Message ids never repeat (`id_floor`), but change when mail moves: anything kept for later (undo, rules, state) is keyed by Message-ID or thread key.
+- Config is shared by several zack processes: read it through `Engine::cfg()`, change it only through `Engine::update_config` (locks, re-reads, saves).
+- HTTP 401 is only zack's own access token; a mail server refusing a login is 424.

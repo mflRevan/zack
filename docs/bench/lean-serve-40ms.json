@@ -1,0 +1,137 @@
+{
+ "variant": "lean",
+ "serve": true,
+ "latency_ms": 40,
+ "messages_per_account": 600,
+ "repeat": 3,
+ "tasks": {
+  "orient": {
+   "calls": 1,
+   "seconds": 0.3864,
+   "bytes": 5729,
+   "tokens": 1429,
+   "ok": true
+  },
+  "read_thread": {
+   "calls": 1,
+   "seconds": 0.2183,
+   "bytes": 1402,
+   "tokens": 351,
+   "ok": true
+  },
+  "followups": {
+   "calls": 1,
+   "seconds": 0.0217,
+   "bytes": 3528,
+   "tokens": 882,
+   "ok": true
+  },
+  "search": {
+   "calls": 1,
+   "seconds": 0.017,
+   "bytes": 6549,
+   "tokens": 1638,
+   "ok": true
+  },
+  "count_unread_lists": {
+   "calls": 1,
+   "seconds": 0.0153,
+   "bytes": 30,
+   "tokens": 8,
+   "ok": true
+  },
+  "archive_lists": {
+   "calls": 1,
+   "seconds": 0.4798,
+   "bytes": 24,
+   "tokens": 6,
+   "ok": true
+  }
+ },
+ "total": {
+  "calls": 6,
+  "seconds": 1.1385,
+  "bytes": 17262,
+  "tokens": 4314
+ },
+ "steps": [
+  {
+   "task": "orient",
+   "cmd": [
+    "brief",
+    "--json"
+   ],
+   "seconds": 0.3864,
+   "bytes": 5729,
+   "tokens": 1429,
+   "ok": true
+  },
+  {
+   "task": "read_thread",
+   "cmd": [
+    "thread",
+    "257",
+    "--bodies",
+    "--json"
+   ],
+   "seconds": 0.2183,
+   "bytes": 1402,
+   "tokens": 351,
+   "ok": true
+  },
+  {
+   "task": "followups",
+   "cmd": [
+    "followups",
+    "--format",
+    "tsv"
+   ],
+   "seconds": 0.0217,
+   "bytes": 3528,
+   "tokens": 882,
+   "ok": true
+  },
+  {
+   "task": "search",
+   "cmd": [
+    "search",
+    "atlas",
+    "-n",
+    "50",
+    "--format",
+    "tsv"
+   ],
+   "seconds": 0.017,
+   "bytes": 6549,
+   "tokens": 1638,
+   "ok": true
+  },
+  {
+   "task": "count_unread_lists",
+   "cmd": [
+    "count",
+    "in:inbox is:unread -kind:personal",
+    "--json"
+   ],
+   "seconds": 0.0153,
+   "bytes": 30,
+   "tokens": 8,
+   "ok": true
+  },
+  {
+   "task": "archive_lists",
+   "cmd": [
+    "move",
+    "--query",
+    "in:inbox -kind:personal",
+    "--to",
+    "archive",
+    "--json"
+   ],
+   "seconds": 0.4798,
+   "bytes": 24,
+   "tokens": 6,
+   "ok": true
+  }
+ ]
+}

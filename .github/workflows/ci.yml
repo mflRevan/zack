@@ -1,0 +1,113 @@
+name: ci
+on:
+  pull_request:
+  # Pushes to main are checked by release.yml, which calls this and then builds the dev channel.
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --exclude zack-app --all-targets -- -D warnings
+      - run: cargo test --workspace --exclude zack-app
+
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - if: runner.os == 'Linux'
+        run: bash scripts/linux_deps.sh
+      - run: cargo clippy -p zack-app --all-targets -- -D warnings
+      - run: cargo test -p zack-app
+
+  # The installed app updates itself, refuses a tampered download, and goes back to stable.
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, bundle: nsis, target: x86_64-pc-windows-msvc }
+          - { os: ubuntu-22.04, bundle: appimage, target: x86_64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - if: runner.os == 'Linux'
+        run: bash scripts/linux_deps.sh
+      - run: pnpm --dir web install --frozen-lockfile
+      - run: pnpm --dir web build
+      - name: Build two versions with a key of their own
+        shell: bash
+        run: |
+          npx --yes @tauri-apps/cli@2.13.1 signer generate --ci -w "$RUNNER_TEMP/test.key" -p test > /dev/null
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/test.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=test
+          export ZACK_UPDATE_PUBKEY="$(cat "$RUNNER_TEMP/test.key.pub")"
+          for v in 0.1.0 0.1.1-dev.1; do
+            python scripts/build_app.py --debug --skip-web --bundles ${{ matrix.bundle }} --target ${{ matrix.target }} --version $v
+            mkdir -p "builds/$v" && cp target/${{ matrix.target }}/debug/bundle/${{ matrix.bundle }}/*_"$v"_* "builds/$v/"
+          done
+      # The last one built: the bundler clears its folder between AppImages.
+      - run: python scripts/smoke_app.py --debug --target ${{ matrix.target }} --version 0.1.1-dev.1
+      - run: python scripts/update_check.py --old builds/0.1.0 --new builds/0.1.1-dev.1
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm build
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s scripts -p "test_*.py"

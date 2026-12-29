@@ -1,0 +1,8 @@
+# rust-lld ships with the toolchain and links much faster than MSVC link.exe.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
+
+[alias]
+t = "test --workspace --exclude zack-app --quiet"
+c = "clippy --workspace --exclude zack-app --all-targets --quiet -- -D warnings"
+app-check = "clippy -p zack-app --all-targets --quiet -- -D warnings"

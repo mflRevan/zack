@@ -1,0 +1,15 @@
+[package]
+name = "zack-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+zack-core.workspace = true
+zack-mime.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+lz4_flex.workspace = true

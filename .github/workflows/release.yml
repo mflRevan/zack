@@ -1,0 +1,104 @@
+# Installers and updates of the desktop app.
+#
+# - A tag `v1.2.3` publishes the release 1.2.3: the `stable` channel.
+# - Every push to `main` that passes its checks replaces the pre-release `dev`: the `dev` channel.
+#
+# Nothing is published unless every system built, started and passed.
+name: release
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# One at a time per channel. A newer push to main replaces one still waiting or building; a
+# release is never cancelled.
+concurrency:
+  group: release-${{ github.ref_type }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.plan.outputs.channel }}
+      version: ${{ steps.plan.outputs.version }}
+      ready: ${{ steps.plan.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: python3 scripts/release.py plan --ref "$GITHUB_REF" --run "$GITHUB_RUN_NUMBER" --has-key "$HAS_KEY" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [checks, plan]
+    if: needs.plan.outputs.ready == 'true'
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          # The oldest Ubuntu GitHub offers: an AppImage runs on systems at least as new.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: macos-latest, target: universal-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target == 'universal-apple-darwin' && 'aarch64-apple-darwin,x86_64-apple-darwin' || matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - if: runner.os == 'Linux'
+        run: bash scripts/linux_deps.sh
+      - run: pnpm --dir web install --frozen-lockfile
+      - name: Build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: python scripts/build_app.py --version "${{ needs.plan.outputs.version }}" --target ${{ matrix.target }}
+        shell: bash
+      - name: Install it and see it start
+        run: python scripts/smoke_app.py --target ${{ matrix.target }} --version "${{ needs.plan.outputs.version }}"
+        shell: bash
+      - name: Collect
+        run: python scripts/release.py collect --target ${{ matrix.target }} --version "${{ needs.plan.outputs.version }}" --out dist
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: >
+          python3 scripts/release.py publish --channel ${{ needs.plan.outputs.channel }}
+          --version "${{ needs.plan.outputs.version }}" --commit "$GITHUB_SHA" --dist dist
