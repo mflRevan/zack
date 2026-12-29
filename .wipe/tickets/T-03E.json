@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "id": "T-03E",
+  "uid": "69a82a1ec4ff4f8b",
+  "title": "Updates: stable and development channels from GitHub releases",
+  "body": "Part of @T-007.\r\r\n\r\r\nPress \"Update now\" in Settings, About. Stable follows the latest tagged release, Development the latest state of main whose checks passed.\r\r\n\r\r\n- [ ] Signed updates; a changed download is refused\r\r\n- [ ] Update, restart, same profile; running agents don't block it\r\r\n- [ ] Switching from Development back to Stable works\r\r\n- [ ] A check does all of this for real on every change (Windows, Linux)\r\r\n- [ ] The owner sets up the update key once",
+  "priority": "p1",
+  "labels": [
+    "feature",
+    "distribution",
+    "security"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "Tested on Windows and Linux with a test key and a local server: a changed download is refused, the update installs and restarts with the same profile, a running `zack mcp` goes on (Windows), and Stable takes a development build back. `ci.yml` repeats this for every change. Not tested: the GitHub workflows themselves (nothing is pushed yet) and macOS. Open: the owner creates the update key once; until then nothing is published.",
+      "created": "2026-12-29T20:24:20.723189900Z",
+      "edited": "2026-12-29T20:39:00.463887100Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-29T20:10:04.081313500Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-29T20:39:00.069124500Z",
+      "actor": "claude",
+      "kind": "edited"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-29T20:10:04.081313500Z",
+  "updated": "2026-12-29T20:39:00.463887100Z"
+}

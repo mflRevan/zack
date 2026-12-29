@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "T-041",
+  "uid": "1354d2c7ce2c4db8",
+  "title": "Several `zack batch` gaps: --atomic, streamed results",
+  "body": "Part of @T-02F. Left over from the review of @T-036.\r\n\r\n- [ ] `--atomic`: stop at the first failure and take back what was done\r\n- [ ] Print each result as it happens",
+  "priority": "p3",
+  "labels": [
+    "agentic"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-29T20:10:04.864428100Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-29T20:10:04.864428100Z",
+  "updated": "2026-12-29T20:10:04.864428100Z"
+}

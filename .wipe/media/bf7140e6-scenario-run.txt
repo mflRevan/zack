@@ -1,0 +1,18 @@
+zack agent scenarios (./target/debug/zack.exe)
+
+PASS  P1 read denied by policy                             1 ms  read on a private account is denied; its folders are hidden
+PASS  P2 draft denied without read access                  0 ms  agents cannot draft from an account they may not read
+PASS  P3 errors are clear                                  0 ms  clear errors for unknown flag and missing message
+PASS  P4 CLI JSON and exit-code contract                  17 ms  piped output is JSON; not found exits 5 with a typed error
+PASS  S1 discover tools, accounts, instructions            1 ms  13 tools, 2 accounts, server zack 0.1.0
+PASS  S2 folders and roles                                16 ms  19 folders, roles ['drafts', 'inbox', 'junk', 'other', 'sent', 'trash']
+PASS  S3 triage: unread + threaded inbox                  80 ms  10 unread shown; 0 conversations in top 10
+PASS  S4 read without marking as read                      7 ms  message 238: 5017 chars, 0 attachments
+PASS  S5 search: local, then the servers                1594 ms  local 5 hits, remote 5 hits (1590 ms)
+PASS  S6 conversation view                                 0 ms  1 messages in conversation of 42483
+PASS  S7 flag round trip (restored)                      794 ms  message 42483 flagged True then restored to False
+PASS  S8 reply draft filled from the original              1 ms  draft 1 to 1 recipient(s), subject starts with Re:
+PASS  S9 send denied by policy, draft kept                 0 ms  denied with approval guidance; draft still pending
+PASS  S10 delete the test draft                            0 ms  draft 1 deleted
+
+14/14 passed

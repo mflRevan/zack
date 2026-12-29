@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "T-014",
+  "uid": "b2665c9b64ae409e",
+  "title": "Microsoft 365 connector (Graph) with Entra sign-in",
+  "body": "Part of @T-005.\r\n\r\nFor tenants that disable IMAP basic auth: Graph delta sync, send, move, flags.",
+  "priority": "p3",
+  "labels": [
+    "feature",
+    "backend"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:57.147079900Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:57.147079900Z",
+  "updated": "2026-12-16T18:32:57.147079900Z"
+}

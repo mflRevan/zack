@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "T-03D",
+  "uid": "4b9c4a66ef5d421e",
+  "title": "Desktop app for Windows, macOS and Linux",
+  "body": "Part of @T-007.\r\n\r\nInstall zack as an app with a window, without Rust or a terminal. Closing it leaves nothing running; uninstalling leaves nothing behind (the user's mail profile stays).\r\n\r\n- [ ] Installers: Windows (per user, no admin), macOS (Intel and Apple silicon), Linux (AppImage)\r\n- [ ] The engine and server run inside the app; a server already running on the profile hands over\r\n- [ ] The `zack` command line comes with it\r\n- [ ] The web UI gets no access to the native shell; links open in the browser\r\n- [ ] Every build is installed, started and removed by a check before it is published",
+  "priority": "p1",
+  "labels": [
+    "feature",
+    "distribution"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "Built in `app/` (Tauri 2). Tested: Windows installer (debug and optimised) and Linux AppImage (in an Ubuntu 22.04 container) install, start, quit and leave no process; uninstalling on Windows removes everything. Not tested: macOS at all, Linux on a real Wayland desktop, a server from the login item handing over. Follow-ups: @T-03F signing, @T-040 PATH.",
+      "created": "2026-12-29T20:24:19.991898300Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-29T20:09:57.868211700Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-29T20:09:57.868211700Z",
+  "updated": "2026-12-29T20:24:19.991898300Z"
+}

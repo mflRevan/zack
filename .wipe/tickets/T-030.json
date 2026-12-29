@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "T-030",
+  "uid": "99a5e8bedf67470a",
+  "title": "Epic: Transparent agent changes & custom inboxes",
+  "body": "When an agent acts, the user should see exactly what it did, why, and be able to take it back, as one unit. Users should also be able to shape their sidebar: custom inboxes that span accounts (a project, a company, a topic), defined in plain language together with an agent, kept simple.\n\n- Changesets: an agent's pass (a triage run, a batch) is one reviewable unit with a summary, per-item diff and one-click undo; history is browsable.\n- Custom inboxes (views): saved, cross-account filters with optional hooks that tag or file new mail automatically; agents can create and tune them via the CLI, the user sees and edits them in the sidebar.",
+  "priority": "p1",
+  "labels": [
+    "epic",
+    "agentic",
+    "ui"
+  ],
+  "comments": [],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.337479000Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.337479000Z",
+  "updated": "2026-12-17T16:53:09.337479000Z"
+}

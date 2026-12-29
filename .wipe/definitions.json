@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "labels": [
+    {
+      "name": "blocked",
+      "color": "#BF4D43"
+    },
+    {
+      "name": "needs-review",
+      "color": "#61AAF2"
+    },
+    {
+      "name": "agent",
+      "color": "#9A7AA0"
+    },
+    {
+      "name": "epic",
+      "color": "#C9A227"
+    },
+    {
+      "name": "feature",
+      "color": "#4C8BF5"
+    },
+    {
+      "name": "bug",
+      "color": "#E5484D"
+    },
+    {
+      "name": "improvement",
+      "color": "#30A46C"
+    },
+    {
+      "name": "ui",
+      "color": "#8E4EC6"
+    },
+    {
+      "name": "backend",
+      "color": "#6E7B8B"
+    },
+    {
+      "name": "agentic",
+      "color": "#9A7AA0"
+    },
+    {
+      "name": "onboarding",
+      "color": "#12A594"
+    },
+    {
+      "name": "sync",
+      "color": "#3E63DD"
+    },
+    {
+      "name": "distribution",
+      "color": "#AD7F58"
+    },
+    {
+      "name": "security",
+      "color": "#D6409F"
+    }
+  ],
+  "priorities": [
+    "low",
+    "medium",
+    "high",
+    "urgent"
+  ]
+}

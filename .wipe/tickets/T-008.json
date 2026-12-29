@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "T-008",
+  "uid": "038553dd4063407a",
+  "title": "Epic: Compose & reading",
+  "body": "Everyday writing and reading quality: attachments from disk, autosaved drafts, signatures, better quoting, image handling.",
+  "priority": "p2",
+  "labels": [
+    "epic",
+    "feature"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:54.328812500Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-16T20:11:43.058870700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Epics"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:54.328812500Z",
+  "updated": "2026-12-16T20:11:43.058870700Z"
+}

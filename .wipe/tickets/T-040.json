@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "T-040",
+  "uid": "9d52525fb746426b",
+  "title": "Desktop app: put the bundled `zack` command on the PATH",
+  "body": "Part of @T-007.\r\n\r\nThe app brings the command line along but doesn't add it to the PATH, so agents don't find it by name. Offer it in Settings, Agents (one click, undone on uninstall).",
+  "priority": "p2",
+  "labels": [
+    "feature",
+    "distribution",
+    "agentic"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-29T20:10:04.604420600Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-29T20:10:04.604420600Z",
+  "updated": "2026-12-29T20:10:04.604420600Z"
+}

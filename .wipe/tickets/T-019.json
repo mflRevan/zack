@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "T-019",
+  "uid": "9f3777eb42c642fb",
+  "title": "Animated icons when Licht Icons Pro ships",
+  "body": "Part of @T-003. licht-icons (free) is static; Pro adds the <licht-icon> element with state turns (sun->moon, menu->close, copy->copied) and hover gestures. Swap web/src/icons.tsx to it when released.",
+  "priority": "p3",
+  "labels": [
+    "ui"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:42:12.337025300Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:42:12.337025300Z",
+  "updated": "2026-12-16T18:42:12.337025300Z"
+}

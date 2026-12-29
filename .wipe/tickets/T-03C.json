@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "T-03C",
+  "uid": "0994938ffab14acc",
+  "title": "MCP: mirror lean output, query selection and batch",
+  "body": "Part of @T-02F.\n\nLow priority: mirror the lean output modes, query selection and batch in the MCP server, and consider folding its 25 tools into a few broader ones. The CLI stays the recommended interface.",
+  "priority": "p3",
+  "labels": [
+    "agentic"
+  ],
+  "comments": [],
+  "activity": [
+    {
+      "ts": "2026-12-17T16:53:09.910990000Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T16:53:09.910990000Z",
+  "updated": "2026-12-17T16:53:09.910990000Z"
+}

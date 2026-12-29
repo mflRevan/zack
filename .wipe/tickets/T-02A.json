@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "T-02A",
+  "uid": "d41d3822291d41fc",
+  "title": "Scheduled send",
+  "body": "Part of @T-004.\n\n- [ ] A draft can carry send_at; the server sends it when due (policy and approval still apply)\n- [ ] Compose: Send later menu; Outbox shows scheduled time, cancel\n- [ ] CLI: `zack draft send <id> --at ...`",
+  "priority": "p2",
+  "labels": [
+    "agentic",
+    "feature"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-17T00:51:17.626973300Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-17T00:51:17.626973300Z",
+  "updated": "2026-12-17T00:51:17.626973300Z"
+}

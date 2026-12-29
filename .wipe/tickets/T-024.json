@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "T-024",
+  "uid": "a1d6df8b20d74e18",
+  "title": "Built-in, verified sign-in apps (no per-install OAuth setup)",
+  "body": "Part of @T-005. Today every installation brings its own sign-in app (one per provider, shared by all accounts of that provider). For a product, zack should ship defaults owned by the publisher so users just click \"Sign in with Google/Microsoft\":\r\n\r\n- Google: register an OAuth client; the https://mail.google.com/ scope is \"restricted\", so going public needs Google's OAuth verification plus an annual third-party security assessment (CASA). Until then, an unverified app is capped at 100 users and shows a warning.\r\n- Microsoft: Entra app with publisher verification (free, via Microsoft Partner Network ID) so consent screens show a verified publisher; tenants may still require admin consent.\r\n- Keep user-supplied clients as an override (config / ZACK_*_CLIENT_ID) for self-hosters and orgs.\r\n\r\nDecision needed: whether and when to take on the Google verification.",
+  "priority": "p2",
+  "labels": [
+    "onboarding",
+    "distribution",
+    "security"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T21:57:18.722686Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2026-12-29T20:38:45.728966700Z",
+      "actor": "claude",
+      "kind": "edited"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T21:57:18.722686Z",
+  "updated": "2026-12-29T20:38:45.728966700Z"
+}

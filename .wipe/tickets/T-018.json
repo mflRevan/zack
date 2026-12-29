@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "T-018",
+  "uid": "76bd07856a954855",
+  "title": "Push and flag sync beyond the inbox",
+  "body": "Part of @T-006.\r\n\r\nIDLE watches only INBOX; consider NOTIFY or rotating IDLE, and CONDSTORE for cheap flag sync on big folders.",
+  "priority": "p3",
+  "labels": [
+    "sync"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-16T18:32:58.224400200Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-16T18:32:58.224400200Z",
+  "updated": "2026-12-16T18:32:58.224400200Z"
+}

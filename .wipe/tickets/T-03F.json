@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "T-03F",
+  "uid": "502ffa3592074b58",
+  "title": "Code signing for Windows and macOS",
+  "body": "Part of @T-007.\r\n\r\nWithout certificates people see a warning at the first install (SmartScreen, Gatekeeper). Needs an Apple Developer membership and a Windows signing certificate or service in the publisher's name: the owner's decision.",
+  "priority": "p2",
+  "labels": [
+    "distribution",
+    "security"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-29T20:10:04.343246600Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-29T20:10:04.343246600Z",
+  "updated": "2026-12-29T20:10:04.343246600Z"
+}
