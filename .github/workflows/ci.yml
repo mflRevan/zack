@@ -107,7 +107,8 @@ jobs:
       - run: pnpm build
 
   scripts:
-    runs-on: ubuntu-latest
+    # The oldest Python the release scripts run on.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s scripts -p "test_*.py"

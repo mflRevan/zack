@@ -40,6 +40,8 @@ jobs:
     needs: [checks, plan]
     if: needs.plan.outputs.ready == 'true'
     strategy:
+      # See every system's result, not only the first failure. Publishing needs all of them.
+      fail-fast: false
       matrix:
         include:
           - { os: windows-latest, target: x86_64-pc-windows-msvc }

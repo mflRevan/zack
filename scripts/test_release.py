@@ -1,7 +1,9 @@
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import release
 
@@ -69,6 +71,45 @@ class Files(unittest.TestCase):
         release.collect(t, "0.2.0", dist, self.build(t, "0.2.0"))
         with self.assertRaises(SystemExit):
             release.manifest("stable", "0.2.0", dist, "", "")
+
+
+class Publish(Files):
+    """The order of steps, against a GitHub that only writes down what it is told."""
+
+    def publish(self, channel, version, existing=(), exists=False):
+        dist = self.root / "dist"
+        for t in release.TARGETS:
+            release.collect(t, version, dist, self.build(t, version))
+        calls = []
+
+        def gh(*args, check=True):
+            calls.append(" ".join(Path(a).name if str(self.root) in a else a for a in args))
+            assets = [{"name": n} for n in [*existing, *(f.name for f in dist.iterdir())]]
+            return subprocess.CompletedProcess(args, 0 if exists or check else 1, json.dumps({"assets": assets}) if exists else "")
+
+        with mock.patch.object(release, "gh", gh), mock.patch.object(release, "tag_dev", lambda c: calls.append("tag dev")):
+            with mock.patch.object(release.subprocess, "check_output", lambda *a, **k: "Subject\n"):
+                release.publish(channel, version, "abcdef1234", dist)
+        self.assertFalse([c for c in calls if ".part.json" in c], "internal files stay out")
+        return calls
+
+    def test_dev_points_the_manifest_at_files_that_are_there(self):
+        old = [f"zack_0.2.1-dev.{n}_windows_x64-setup.exe" for n in (1, 2, 3)]
+        calls = self.publish("dev", "0.2.1-dev.4", old, exists=True)
+        files = next(i for i, c in enumerate(calls) if "setup.exe" in c and "upload" in c)
+        manifest = next(i for i, c in enumerate(calls) if c.endswith("latest.json"))
+        gone = [c for c in calls if "delete-asset" in c]
+        self.assertLess(files, manifest)
+        self.assertLess(manifest, calls.index(gone[0]))
+        self.assertEqual([c.split()[3] for c in gone], old[:2], "the build before stays for a while")
+        self.assertIn("tag dev", calls)
+
+    def test_a_release_appears_in_one_step_and_never_twice(self):
+        calls = self.publish("stable", "0.2.0")
+        self.assertIn("--draft", calls[1])
+        self.assertTrue(calls[-1].startswith("release edit v0.2.0 --draft=false"), calls)
+        with self.assertRaises(SystemExit):
+            self.publish("stable", "0.2.0", exists=True)
 
 
 class Cleanup(unittest.TestCase):

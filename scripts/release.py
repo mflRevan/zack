@@ -12,7 +12,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,7 +39,11 @@ TARGETS = {
 
 
 def workspace_version():
-    return tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+    # Read by hand: the oldest build machine's Python (3.10) has no TOML parser.
+    text = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+    section = re.search(r"^\[workspace\.package\]$(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    found = section and re.search(r'^version\s*=\s*"([^"]+)"', section[1], re.M)
+    return found[1] if found else sys.exit("no version in [workspace.package] of Cargo.toml")
 
 
 def plan(ref, run, has_key, version=None, pubkey=None):
