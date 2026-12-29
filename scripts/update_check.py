@@ -61,6 +61,10 @@ class App:
             time.sleep(0.3)
         log = self.home / "zack-app.log"
         print(log.read_text(errors="replace")[-2000:] if log.exists() else "no log")
+        try:
+            print("update state:", self.call("GET", "/update"))
+        except (OSError, ValueError) as e:
+            print("the app doesn't answer:", e)
         check(False, f"{what} (last: {last})")
 
     def state(self):
@@ -94,7 +98,10 @@ def main():
         manifest = {"version": version_of(f), "notes": "test", "platforms": {key: entry}}
         (web / "latest.json").write_text(json.dumps(manifest))
 
-    env = {**os.environ, "ZACK_UPDATE_URL": f"{base}/latest.json", "TMPDIR": str(tmp)}
+    # Debug builds look here instead of on GitHub.
+    home.mkdir()
+    (home / "update-url").write_text(f"{base}/latest.json")
+    env = {**os.environ, "TMPDIR": str(tmp)}
     app, agent, started = App(home), None, None
     try:
         if WINDOWS:

@@ -69,8 +69,7 @@ impl AppUpdater {
             UpdateChannel::Stable => STABLE,
             UpdateChannel::Dev => DEV,
         };
-        // Release checks point debug builds at a local server.
-        let url = std::env::var("ZACK_UPDATE_URL").ok().filter(|_| cfg!(debug_assertions)).unwrap_or(url.into());
+        let url = test_url().unwrap_or(url.into());
         let url: Url = url.parse().map_err(|e| format!("{url}: {e}"))?;
         let app = self.app.clone();
         let updater = self
@@ -94,6 +93,17 @@ impl AppUpdater {
             e => format!("couldn't check for updates: {e}"),
         })
     }
+}
+
+/// Checks of the update flow (scripts/update_check.py) point debug builds at a local server, with
+/// a file in the profile: an environment variable doesn't survive the restart when the installer
+/// runs as administrator, because Windows then starts the app anew as the normal user.
+fn test_url() -> Option<String> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let paths = zack_engine::Paths::resolve().ok()?;
+    std::fs::read_to_string(paths.config.with_file_name("update-url")).ok().map(|u| u.trim().to_string())
 }
 
 /// Newer versions; and in the stable channel the release itself when a dev build is running,
