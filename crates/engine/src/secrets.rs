@@ -70,7 +70,7 @@ impl Secrets for KeyringSecrets {
 /// Windows Credential Manager holds at most 2560 bytes (UTF-16) per entry, less than a
 /// Microsoft refresh token: longer secrets are stored in parts, `<account>`, `<account>#1`, ...
 /// The first part says how many there are.
-const PART: usize = if cfg!(windows) { 1200 } else { usize::MAX };
+const PART: Option<usize> = if cfg!(windows) { Some(1200) } else { None };
 const PARTS: &str = "zack-parts:";
 const MAX_PARTS: usize = 16;
 
@@ -83,12 +83,10 @@ fn entry(account: &str, part: usize) -> std::result::Result<keyring::Entry, keyr
 }
 
 fn split(secret: &str) -> Vec<String> {
-    if secret.encode_utf16().count() <= PART {
-        return vec![secret.to_string()];
-    }
+    let Some(part) = PART.filter(|p| secret.encode_utf16().count() > *p) else { return vec![secret.to_string()] };
     let (mut parts, mut units) = (vec![String::new()], 0);
     for c in secret.chars() {
-        if units + c.len_utf16() > PART {
+        if units + c.len_utf16() > part {
             parts.push(String::new());
             units = 0;
         }
@@ -98,23 +96,6 @@ fn split(secret: &str) -> Vec<String> {
     let n = parts.len();
     parts[0].insert_str(0, &format!("{PARTS}{n}:"));
     parts
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn long_secrets_are_split_where_the_keychain_needs_it() {
-        assert_eq!(super::split("short"), ["short"]);
-        let long = "x".repeat(3000);
-        let parts = super::split(&long);
-        if cfg!(windows) {
-            assert_eq!(parts.len(), 3);
-            assert!(parts.iter().all(|p| p.len() * 2 <= 2560));
-            assert_eq!(parts.concat(), format!("zack-parts:3:{long}"));
-        } else {
-            assert_eq!(parts, [long]);
-        }
-    }
 }
 
 /// In-memory secrets for tests.
@@ -132,5 +113,22 @@ impl Secrets for MemorySecrets {
     fn delete(&self, account: &str) -> Result<()> {
         self.0.lock().unwrap().remove(account);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn long_secrets_are_split_where_the_keychain_needs_it() {
+        assert_eq!(super::split("short"), ["short"]);
+        let long = "x".repeat(3000);
+        let parts = super::split(&long);
+        if cfg!(windows) {
+            assert_eq!(parts.len(), 3);
+            assert!(parts.iter().all(|p| p.len() * 2 <= 2560));
+            assert_eq!(parts.concat(), format!("zack-parts:3:{long}"));
+        } else {
+            assert_eq!(parts, [long]);
+        }
     }
 }

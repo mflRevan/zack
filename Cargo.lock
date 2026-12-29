@@ -6232,7 +6232,6 @@ dependencies = [
  "sha2",
  "tokio",
  "tokio-rustls",
- "tracing",
  "ureq",
  "zack-core",
 ]
