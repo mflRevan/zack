@@ -9,6 +9,7 @@
 
 mod api;
 mod assets;
+pub mod command;
 pub mod hosting;
 pub mod service;
 pub mod update;
@@ -123,7 +124,7 @@ fn deny(status: StatusCode, kind: &str, message: &str) -> Response {
 
 /// API paths only this machine may use: remote access itself, and running zack at login.
 fn local_only(path: &str) -> bool {
-    ["/hosting", "/service", "/update"].iter().any(|p| path.starts_with(p)) || with_token(path)
+    ["/hosting", "/service", "/update", "/command"].iter().any(|p| path.starts_with(p)) || with_token(path)
 }
 
 /// API paths that also need the profile's token on this machine: they are for zack's own

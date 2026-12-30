@@ -81,6 +81,7 @@ pub fn router() -> Router<AppState> {
         .route("/send", post(send))
         .route("/events", get(events))
         .route("/cli", post(cli_call))
+        .route("/command", get(command_status).post(command_install).delete(command_remove))
         .route("/shutdown", post(shutdown))
         .route("/update", get(update_status).put(update_settings))
         .route("/update/check", post(update_check))
@@ -963,6 +964,21 @@ async fn events(
     });
     let stream = stream.take_until(Box::pin(closing.wait()));
     Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+/// The `zack` command of the desktop app (see `command`).
+async fn command_status() -> R<crate::command::Status> {
+    Ok(Json(tokio::task::spawn_blocking(crate::command::status).await.map_err(cfg_err)?))
+}
+
+async fn command_install() -> R<crate::command::Status> {
+    tokio::task::spawn_blocking(crate::command::install).await.map_err(cfg_err)?.map_err(cfg_err)?;
+    command_status().await
+}
+
+async fn command_remove() -> R<crate::command::Status> {
+    tokio::task::spawn_blocking(crate::command::remove).await.map_err(cfg_err)?.map_err(cfg_err)?;
+    command_status().await
 }
 
 /// Another zack of this profile (the desktop app) takes over.

@@ -1,8 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, CopyButton, Field, FieldLabel, Switch, Textarea, toast } from "@zonsh/ui";
 import { useEffect, useState } from "react";
 import { type Account, type AgentPolicy, api } from "../api";
-import { mailboxes, useAccounts, useApp } from "../state";
+import { mailboxes, useAccounts, useApp, useSession } from "../state";
 import { SectionHeader } from "./parts";
 
 const rules: { key: keyof AgentPolicy; label: string; hint: string }[] = [
@@ -21,6 +21,7 @@ export function Agents() {
         description="Agents work through zack's MCP server and CLI, with the same view of your mail as you. These rules apply to them, never to you."
       />
       <div className="flex flex-col gap-2">
+        <Command />
         <div className="text-sm font-medium">Connect an agent</div>
         <Snippet label="Claude Code" value="claude mcp add zack -- zack mcp" />
         <Snippet label="Teach it zack" value="zack skill --install" />
@@ -30,6 +31,38 @@ export function Agents() {
         <Policy key={a.id} a={a} />
       ))}
       <ActivityLog />
+    </div>
+  );
+}
+
+/** The desktop app brings the `zack` command along; terminals and agents find it once it's on the PATH. */
+function Command() {
+  const qc = useQueryClient();
+  const local = useSession().data?.channel === "local";
+  const c = useQuery({ queryKey: ["command"], queryFn: api.command, enabled: local }).data;
+  const change = useMutation({
+    mutationFn: (on: boolean) => (on ? api.installCommand() : api.removeCommand()),
+    onSuccess: (r) => qc.setQueryData(["command"], r),
+    onError: (e: Error) => toast.error("That didn't work.", { description: e.message }),
+  });
+  if (!c?.supported) return null;
+  return (
+    <div className="mb-3 flex flex-col gap-2">
+      <label className="flex items-center justify-between gap-4 text-sm">
+        <span className="flex min-w-0 flex-col">
+          <span className="font-medium">The zack command</span>
+          <span className="text-muted-foreground">
+            Agents and terminals call zack by name. {c.installed ? "Open a new terminal to use it." : "Turn this on to make it available."}
+          </span>
+        </span>
+        <Switch checked={c.installed} disabled={change.isPending} onCheckedChange={(on) => change.mutate(on)} />
+      </label>
+      {c.installed && c.other && (
+        <p className="m-0 text-xs break-words text-muted-foreground">
+          Another zack comes first in your terminal: <span className="font-mono">{c.other}</span>. Remove it to use this one.
+        </p>
+      )}
+      {c.hint && <p className="m-0 text-xs break-words text-muted-foreground">{c.hint}</p>}
     </div>
   );
 }

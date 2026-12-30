@@ -321,6 +321,10 @@ pub enum Cmd {
     Service(ServiceCmd),
     /// Show where config and data live.
     Paths,
+    /// What the desktop app's uninstaller runs: stop starting this zack at login and take its
+    /// command off the PATH. Leaves mail and settings alone.
+    #[command(hide = true)]
+    BeforeUninstall,
     /// Re-parse all stored mail (after an update that improves parsing).
     Reindex,
     /// Guided setup: connect an account step by step.
@@ -522,11 +526,7 @@ pub enum ServiceCmd {
     /// Start zack serve when you log in (and now).
     Install,
     /// Stop starting zack at login.
-    Uninstall {
-        /// Only when it starts this copy of zack (the app's uninstaller uses this).
-        #[arg(long)]
-        mine: bool,
-    },
+    Uninstall,
 }
 
 #[derive(Args, Default)]

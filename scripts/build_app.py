@@ -32,6 +32,7 @@ def main():
     p.add_argument("--target", help="Rust target (default: this machine's)")
     p.add_argument("--bundles", help="bundle kinds, e.g. nsis or appimage (default: all for this system)")
     p.add_argument("--debug", action="store_true", help="debug build (checks of the update flow use this)")
+    p.add_argument("--out", type=Path, help="copy the update file and its signature to OUT/<version>/")
     p.add_argument("--skip-web", action="store_true", help="use the web/dist that is there")
     a = p.parse_args()
 
@@ -80,6 +81,17 @@ def main():
     if env.get("CI"):
         cmd.append("--ci")
     run(*cmd, "--", "--locked", cwd=ROOT / "app", env=env)
+    if a.out:
+        bundle = ROOT / "target" / target / ("debug" if a.debug else "release") / "bundle"
+        kinds = {"windows": ("nsis/*-setup.exe", ".exe"), "apple": ("macos/*.app.tar.gz", ".app.tar.gz")}
+        pattern, ext = next((v for k, v in kinds.items() if k in target), ("appimage/*.AppImage", ".AppImage"))
+        # The bundler keeps installers of earlier versions around.
+        found = [f for f in bundle.glob(pattern) if "apple" in target or not a.version or a.version in f.name]
+        dest = a.out / (a.version or "local")
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(found[0], dest / f"zack_{a.version}_{target}{ext}")
+        if Path(f"{found[0]}.sig").exists():
+            shutil.copy2(f"{found[0]}.sig", dest / f"zack_{a.version}_{target}{ext}.sig")
 
 
 if __name__ == "__main__":

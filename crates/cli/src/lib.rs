@@ -134,6 +134,25 @@ async fn run(cmd: Cmd, out: &Out, ctx: &Ctx) -> Result<()> {
             println!("config  {}\ndb      {}", p.config.display(), p.db.display())
         });
     }
+    // Nothing about mail: must work, and change nothing, whatever state the mailbox is in.
+    match cmd {
+        Cmd::Service(c) => {
+            if agentic::actor() == Actor::Agent && !matches!(c, args::ServiceCmd::Status) {
+                return Err(Error::denied("settings are the user's to change"));
+            }
+            return remote::service(&zack_engine::Paths::resolve()?, c, out);
+        }
+        Cmd::BeforeUninstall => {
+            if zack_web::service::is_this_copy() {
+                zack_web::service::uninstall().map_err(Error::config)?;
+            }
+            if zack_web::command::status().installed {
+                zack_web::command::remove().map_err(Error::config)?;
+            }
+            return out.ok();
+        }
+        _ => {}
+    }
     let engine = Arc::new(Engine::open_default()?);
     let res = engine.in_changeset(&ctx.title, ctx.changeset.as_deref(), dispatch(cmd, &engine, out)).await;
     engine.close_sessions().await;
@@ -161,7 +180,6 @@ fn agent_may(cmd: &Cmd) -> Result<()> {
         },
         Cmd::Oauth(c) => matches!(c, args::OauthCmd::Status),
         Cmd::Remote(c) => matches!(c, args::RemoteCmd::Status),
-        Cmd::Service(c) => matches!(c, args::ServiceCmd::Status),
         Cmd::Cache { clear, budget } => !clear && budget.is_none(),
         Cmd::Setup | Cmd::Serve(_) => false,
         _ => true,
@@ -340,7 +358,7 @@ async fn dispatch_inner(cmd: Cmd, engine: &Arc<Engine>, out: &Out) -> Result<()>
         Cmd::Mcp => zack_mcp::serve_stdio(engine.clone()).await.map_err(|e| Error::other(e.to_string())),
         Cmd::Serve(a) => remote::serve(engine.clone(), a).await,
         Cmd::Remote(c) => remote::remote(engine, c, out),
-        Cmd::Service(c) => remote::service(engine, c, out),
+        Cmd::Service(_) | Cmd::BeforeUninstall => unreachable!("handled before opening the engine"),
         Cmd::Setup => setup::run(engine).await,
         Cmd::Dev(c) => dev(engine, c, out).await,
         Cmd::Oauth(c) => oauth_cmd(engine, c, out),

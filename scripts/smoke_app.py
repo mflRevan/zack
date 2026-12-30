@@ -32,6 +32,14 @@ def check(ok, what):
         sys.exit(1)
 
 
+def not_over_a_real_install():
+    """Windows knows one zack per user: a test install would take the place of the real one."""
+    if os.name == "nt":
+        key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\zack"
+        if subprocess.run(["reg", "query", key], capture_output=True).returncode == 0:
+            sys.exit("zack is installed here, and this check would replace it. Run it on another machine (CI does).")
+
+
 def processes(folder):
     """Command lines of processes started from `folder`."""
     if os.name == "nt":
@@ -68,8 +76,11 @@ def main():
     p.add_argument("--version", required=True)
     p.add_argument("--debug", action="store_true")
     a = p.parse_args()
+    not_over_a_real_install()
     bundle = ROOT / "target" / a.target / ("debug" if a.debug else "release") / "bundle"
     tmp = Path(tempfile.mkdtemp(prefix="zack-smoke-")).resolve()
+    # Whatever is started here, installers included, must never see the real profile.
+    os.environ["ZACK_HOME"] = str(tmp / "profile")
     try:
         if "windows" in a.target:
             setup = next(bundle.glob(f"nsis/*{a.version}*-setup.exe"))

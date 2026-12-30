@@ -1,12 +1,16 @@
 //! The app's window: zack's web UI, kept to itself. Links open in the user's browser.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewWindowBuilder};
 use tauri::{AppHandle, WebviewUrl};
 use url::Url;
+use zack_web::update::Updater;
+
+use crate::update::AppUpdater;
 
 pub const MAIN: &str = "main";
 const SMOKE: &str = "zack-smoke-test ";
@@ -58,14 +62,56 @@ pub fn open(app: &AppHandle, url: &str, home: Option<&Path>, smoke_test: bool) -
     Ok(())
 }
 
-/// Say why zack couldn't start.
-pub fn open_error(app: &AppHandle, message: &str, home: Option<&Path>) -> tauri::Result<()> {
+/// Say why zack couldn't start, and offer the way out that needs no working zack: a newer
+/// version. Without it, one bad release would leave people stuck.
+pub fn open_error(app: &AppHandle, message: &str, home: Option<&Path>, updater: Arc<AppUpdater>) -> tauri::Result<()> {
     let mut page: Url = "http://x/index.html".parse().expect("valid");
     page.query_pairs_mut().append_pair("error", message);
     let page = format!("index.html?{}", page.query().unwrap_or_default());
-    base(app, WebviewUrl::App(page.into()), home).inner_size(560.0, 360.0).build()?;
+    // The page has no access to the app either. Its buttons are links that never open.
+    let asked = updater.clone();
+    let w = base(app, WebviewUrl::App(page.into()), home)
+        .inner_size(600.0, 460.0)
+        .on_navigation(move |to| {
+            if to.host_str() != Some(ACTIONS) {
+                return matches!(to.scheme(), "tauri" | "about") || to.host_str() == Some("tauri.localhost");
+            }
+            let updater = asked.clone();
+            match to.path() {
+                "/install" => updater.install(),
+                "/releases" => open_outside(&RELEASES.parse().expect("valid")),
+                _ => {
+                    tauri::async_runtime::spawn(async move { updater.check().await });
+                }
+            }
+            false
+        })
+        .build()?;
+    tauri::async_runtime::spawn(async move {
+        updater.check().await;
+        loop {
+            let status = serde_json::to_string(&updater.status()).unwrap_or_default();
+            if w.eval(format!("window.updateStatus && updateStatus({status})")).is_err() {
+                break; // the window is gone
+            }
+            if clicks_itself() {
+                let _ = w.eval("const b = document.getElementById('act'); b.hidden || b.click()");
+            }
+            tokio::time::sleep(Duration::from_millis(400)).await;
+        }
+    });
     Ok(())
 }
+
+/// scripts/update_check.py can't press the button: debug builds do it when asked to.
+fn clicks_itself() -> bool {
+    cfg!(debug_assertions)
+        && zack_engine::Paths::resolve().is_ok_and(|p| p.config.with_file_name("press-update").exists())
+}
+
+/// The error page's buttons link here.
+const ACTIONS: &str = "app.zack.invalid";
+const RELEASES: &str = "https://github.com/mflRevan/zack/releases";
 
 /// Web and mail links go to the user's own programs; nothing else leaves (a mail could carry
 /// links that start other programs).

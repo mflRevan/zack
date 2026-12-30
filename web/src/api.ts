@@ -404,6 +404,16 @@ function qs(p: object) {
   return str ? `?${str}` : "";
 }
 
+/** The desktop app's `zack` command for terminals and agents. */
+export interface CommandInfo {
+  supported: boolean;
+  installed: boolean;
+  path?: string | null;
+  /** Another zack that terminals find first. */
+  other?: string | null;
+  hint?: string | null;
+}
+
 /** The desktop app's version and updates (`supported` is false when zack came another way). */
 export interface UpdateInfo {
   supported: boolean;
@@ -469,6 +479,9 @@ export const api = {
     }),
   setCache: (max_body_mb: number) => req<CacheStats>("/cache", { method: "PUT", body: JSON.stringify({ max_body_mb }) }),
   status: () => req<{ version: string; accounts: number }>("/status"),
+  command: () => req<CommandInfo>("/command"),
+  installCommand: () => post<CommandInfo>("/command", {}),
+  removeCommand: () => req<CommandInfo>("/command", { method: "DELETE" }),
   update: () => req<UpdateInfo>("/update"),
   setUpdate: (u: { channel: UpdateInfo["channel"]; auto: boolean }) =>
     req<UpdateInfo>("/update", { method: "PUT", body: JSON.stringify(u) }),

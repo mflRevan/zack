@@ -4,12 +4,23 @@
   <title>zack</title>
   <style>
     :root { color-scheme: light dark }
-    body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 48px; }
-    h1 { font-size: 22px; font-weight: 500; margin: 0 0 12px }
-    pre { white-space: pre-wrap; overflow-wrap: anywhere; opacity: .75; font-size: 13px }
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 36px 40px; }
+    h1 { font-size: 22px; font-weight: 500; margin: 0 0 6px }
+    p { margin: 0 0 14px }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; opacity: .75; font-size: 13px; margin: 0 0 22px }
+    section { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding-top: 18px }
+    .muted { opacity: .7; font-size: 13px }
+    a.button { display: inline-block; padding: 7px 16px; border-radius: 999px; text-decoration: none; color: Canvas; background: CanvasText }
+    a.plain { color: inherit }
+    [hidden] { display: none !important }
   </style>
   <h1>zack couldn't start</h1>
+  <p class="muted">Your mail is safe with your provider, and nothing here was deleted.</p>
   <pre id="error"></pre>
-  <p>Close this window and try again. If it stays, the reason above and zack-app.log say more.</p>
+  <section aria-live="polite">
+    <p id="status">Looking for a newer version…</p>
+    <p><a class="button" id="act" href="https://app.zack.invalid/install" hidden>Update now</a></p>
+    <p class="muted">Every version is also on the <a class="plain" href="https://app.zack.invalid/releases">releases page</a>. More about the problem is in zack-app.log.</p>
+  </section>
   <script src="error.js"></script>
 </html>

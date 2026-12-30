@@ -37,7 +37,23 @@ fn args() -> Args {
     out
 }
 
+/// `zack-app --cli …` is the bundled command line. An AppImage has one way in, so its `zack`
+/// command and starting at login go through here.
+#[cfg(unix)]
+fn command_line() {
+    use std::os::unix::process::CommandExt;
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|a| a == "--cli") {
+        let cli = std::env::current_exe().map(|e| e.with_file_name("zack"));
+        let err = cli.map(|cli| std::process::Command::new(cli).args(args).exec());
+        eprintln!("zack: {err:?}"); // `exec` only returns when it failed
+        std::process::exit(1);
+    }
+}
+
 fn main() {
+    #[cfg(unix)]
+    command_line();
     let args = args();
     if let Some(home) = &args.home {
         // SAFETY: first thing in the process, no other thread exists yet.
@@ -68,6 +84,8 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
+            #[cfg(unix)]
+            quit_on_signals(app.handle().clone());
             let updater = Arc::new(update::AppUpdater::new(app.handle().clone()));
             match server::Server::start(updater.clone()) {
                 Ok(s) => {
@@ -84,7 +102,7 @@ fn main() {
                         eprintln!("{e}");
                         app.handle().exit(1);
                     }
-                    window::open_error(app.handle(), &e, args.home.as_deref())?;
+                    window::open_error(app.handle(), &e, args.home.as_deref(), updater)?;
                 }
             }
             Ok(())
@@ -103,6 +121,22 @@ fn main() {
             }
         }
     });
+}
+
+/// Logging out, `kill` and system shutdown ask with a signal: close properly then, too.
+#[cfg(unix)]
+fn quit_on_signals(app: tauri::AppHandle) {
+    use tokio::signal::unix::{SignalKind, signal};
+    for kind in [SignalKind::terminate(), SignalKind::interrupt(), SignalKind::hangup()] {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Ok(mut s) = signal(kind)
+                && s.recv().await.is_some()
+            {
+                app.exit(0);
+            }
+        });
+    }
 }
 
 /// Stop the server and wait until the database is closed and the port is free.

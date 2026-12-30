@@ -252,24 +252,20 @@ pub fn remote(engine: &Engine, cmd: RemoteCmd, out: &Out) -> Result<()> {
     })
 }
 
-pub fn service(engine: &Engine, cmd: ServiceCmd, out: &Out) -> Result<()> {
+pub fn service(paths: &zack_engine::Paths, cmd: ServiceCmd, out: &Out) -> Result<()> {
     use zack_web::service as svc;
     match cmd {
         ServiceCmd::Status => {}
         ServiceCmd::Install => {
             svc::install(svc::current_home().as_deref()).map_err(Error::config)?;
             // Start it now too, unless it already runs.
-            let port = engine.server_config().port;
+            let port = crate::forward::running_port(paths).unwrap_or(paths.load_config()?.server.port);
             if running_status(port).is_none() && !cfg!(target_os = "linux") && !cfg!(target_os = "macos") {
-                let log = engine.paths().db.with_file_name("zack.log");
+                let log = paths.db.with_file_name("zack.log");
                 svc::spawn_detached(svc::current_home().as_deref(), &[], None, &log).map_err(Error::config)?;
             }
         }
-        ServiceCmd::Uninstall { mine } => {
-            if !mine || svc::is_this_copy() {
-                svc::uninstall().map_err(Error::config)?
-            }
-        }
+        ServiceCmd::Uninstall => svc::uninstall().map_err(Error::config)?,
     }
     out.print(&svc::status(), |s| {
         if s.installed {

@@ -60,6 +60,32 @@ pub(crate) fn now() -> i64 {
 
 const CODEC_LZ4: i64 = 1;
 
+const SCHEMA: &str = include_str!("schema.sql");
+const INDEXES: &str = include_str!("indexes.sql");
+
+/// Columns that came after their table (older databases get them added).
+const COLUMNS: [(&str, &str, &str); 9] = [
+    ("messages", "bulk", "INTEGER NOT NULL DEFAULT 0"),
+    ("messages", "unsubscribe", "TEXT"),
+    ("messages", "one_click", "INTEGER NOT NULL DEFAULT 0"),
+    ("messages", "list_checked", "INTEGER NOT NULL DEFAULT 0"),
+    ("drafts", "send_at", "INTEGER"),
+    ("messages", "kind", "TEXT"),
+    ("messages", "invite", "INTEGER NOT NULL DEFAULT 0"),
+    ("activity", "changeset", "INTEGER"),
+    ("activity", "detail", "TEXT"),
+];
+
+/// Identifies this version's schema, made from its text (FNV-1a): any change to it upgrades
+/// existing databases without a number someone has to remember to raise.
+fn schema_stamp() -> i64 {
+    let columns = COLUMNS.iter().flat_map(|(t, c, d)| [t, c, d]).copied();
+    let text = [SCHEMA, INDEXES].into_iter().chain(columns);
+    let bytes = text.flat_map(str::bytes).filter(|b| *b != b'\r');
+    let hash = bytes.fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    i64::from(hash & 0x7fff_ffff).max(1)
+}
+
 fn decode(raw: Vec<u8>, codec: i64) -> Result<Vec<u8>> {
     match codec {
         CODEC_LZ4 => lz4_flex::decompress_size_prepended(&raw).map_err(|e| Error::store(format!("corrupt body: {e}"))),
@@ -80,19 +106,85 @@ impl Store {
     }
 
     fn init(conn: Connection) -> Result<Self> {
-        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(se)?;
-        conn.execute_batch(include_str!("schema.sql")).map_err(se)?;
+        conn.busy_timeout(std::time::Duration::from_secs(10)).map_err(se)?;
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;
+             PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY;",
+        )
+        .map_err(se)?;
         let mut store = Self { conn };
-        let upgraded = store.migrate()?;
-        store.add_columns()?;
+        let mut reparse = false;
+        if store.stamp()? != schema_stamp() {
+            // All or nothing: a failed upgrade leaves the database as it was, for the version
+            // that made it or one that can do better.
+            store.conn.execute_batch("BEGIN IMMEDIATE").map_err(se)?;
+            match store.upgrade() {
+                Ok(r) => {
+                    store.conn.execute_batch("COMMIT").map_err(se)?;
+                    reparse = r;
+                }
+                Err(e) => {
+                    let _ = store.conn.execute_batch("ROLLBACK");
+                    return Err(Error::store(format!(
+                        "the mail database couldn't be prepared for this version ({}); it was left unchanged",
+                        e.message
+                    )));
+                }
+            }
+        }
         store.conn.execute_batch("CREATE TEMP TABLE IF NOT EXISTS accounts_me (email TEXT);").map_err(se)?;
-        store.conn.execute_batch(include_str!("indexes.sql")).map_err(se)?;
-        if upgraded {
+        if reparse {
             store.finish_upgrade()?;
         }
-        store.backfill_contacts()?;
-        store.backfill_changesets()?;
         Ok(store)
+    }
+
+    /// Which schema the database was last prepared for (0: before stamps, or a new file).
+    fn stamp(&self) -> Result<i64> {
+        self.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(se)
+    }
+
+    /// Bring the database to this version's schema, from any older one, or a newer one (going
+    /// back from a development build). Runs in a transaction. Returns true if stored mail has to
+    /// be parsed again.
+    fn upgrade(&mut self) -> Result<bool> {
+        if self.stamp()? == schema_stamp() {
+            return Ok(false); // another zack process was faster
+        }
+        // Triggers are code: always this version's.
+        let triggers: Vec<String> = {
+            let mut st = self.conn.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger'").map_err(se)?;
+            st.query_map([], |r| r.get(0)).map_err(se)?.collect::<rusqlite::Result<_>>().map_err(se)?
+        };
+        for t in triggers {
+            self.conn.execute_batch(&format!("DROP TRIGGER \"{t}\"")).map_err(se)?;
+        }
+        // `id_floor` once had a single row for messages only.
+        let floor = self.columns("id_floor")?;
+        let old_floor: Option<i64> = if !floor.is_empty() && !floor.iter().any(|c| c == "name") {
+            let id = self.conn.query_row("SELECT max(id) FROM id_floor", [], |r| r.get(0)).map_err(se)?;
+            self.conn.execute_batch("DROP TABLE id_floor").map_err(se)?;
+            id
+        } else {
+            None
+        };
+        self.conn.execute_batch(SCHEMA).map_err(se)?;
+        if let Some(id) = old_floor {
+            self.conn.execute("UPDATE id_floor SET id = max(id, ?1) WHERE name = 'messages'", [id]).map_err(se)?;
+        }
+        let reparse = self.migrate()?;
+        self.add_columns()?;
+        self.conn.execute_batch(INDEXES).map_err(se)?;
+        self.backfill_contacts()?;
+        self.backfill_changesets()?;
+        self.conn.execute_batch(&format!("PRAGMA user_version = {}", schema_stamp())).map_err(se)?;
+        Ok(reparse)
+    }
+
+    /// A table's column names (none: no such table).
+    fn columns(&self, table: &str) -> Result<Vec<String>> {
+        let mut st = self.conn.prepare(&format!("PRAGMA table_info({table})")).map_err(se)?;
+        st.query_map([], |r| r.get(1)).map_err(se)?.collect::<rusqlite::Result<_>>().map_err(se)
     }
 
     /// Fill `contacts` from sent mail indexed before it existed (once: when it is empty).
@@ -115,31 +207,10 @@ impl Store {
 
     /// Columns added later that need no data upgrade (new mail fills them in).
     fn add_columns(&mut self) -> Result<()> {
-        let cols = |table: &str| -> Result<Vec<String>> {
-            let mut st = self.conn.prepare(&format!("PRAGMA table_info({table})")).map_err(se)?;
-            st.query_map([], |r| r.get(1)).map_err(se)?.collect::<rusqlite::Result<_>>().map_err(se)
-        };
-        let messages = cols("messages")?;
-        let drafts = cols("drafts")?;
-        let activity = cols("activity")?;
-        let mut sql = String::new();
-        for (table, have, col, def) in [
-            ("messages", &messages, "bulk", "INTEGER NOT NULL DEFAULT 0"),
-            ("messages", &messages, "unsubscribe", "TEXT"),
-            ("messages", &messages, "one_click", "INTEGER NOT NULL DEFAULT 0"),
-            ("messages", &messages, "list_checked", "INTEGER NOT NULL DEFAULT 0"),
-            ("drafts", &drafts, "send_at", "INTEGER"),
-            ("messages", &messages, "kind", "TEXT"),
-            ("messages", &messages, "invite", "INTEGER NOT NULL DEFAULT 0"),
-            ("activity", &activity, "changeset", "INTEGER"),
-            ("activity", &activity, "detail", "TEXT"),
-        ] {
-            if !have.iter().any(|c| c == col) {
-                sql.push_str(&format!("ALTER TABLE {table} ADD COLUMN {col} {def};"));
+        for (table, col, def) in COLUMNS {
+            if !self.columns(table)?.iter().any(|c| c == col) {
+                self.conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col} {def}")).map_err(se)?;
             }
-        }
-        if !sql.is_empty() {
-            self.conn.execute_batch(&sql).map_err(se)?;
         }
         Ok(())
     }
@@ -147,13 +218,7 @@ impl Store {
     /// Add columns introduced after the first release. Returns true if the data needs the
     /// one-time upgrade (re-parse, drop stored headers, compress bodies).
     fn migrate(&mut self) -> Result<bool> {
-        let has = |conn: &Connection, table: &str, col: &str| -> Result<bool> {
-            let mut st = conn.prepare(&format!("PRAGMA table_info({table})")).map_err(se)?;
-            let cols: Vec<String> =
-                st.query_map([], |r| r.get(1)).map_err(se)?.collect::<rusqlite::Result<_>>().map_err(se)?;
-            Ok(cols.iter().any(|c| c == col))
-        };
-        if has(&self.conn, "messages", "thread_key")? {
+        if self.columns("messages")?.iter().any(|c| c == "thread_key") {
             return Ok(false);
         }
         self.conn

@@ -40,8 +40,27 @@ fn serve_args(home: Option<&Path>) -> Vec<String> {
     args
 }
 
-fn exe() -> Result<PathBuf, String> {
-    std::env::current_exe().map_err(|e| format!("can't find the zack executable: {e}"))
+/// The command that runs zack's command line, from wherever this is running: the desktop app
+/// stands for the `zack` next to it, and an AppImage for itself (its files are only there while
+/// it runs).
+fn program() -> Result<Vec<String>, String> {
+    if cfg!(target_os = "linux")
+        && let Ok(image) = std::env::var("APPIMAGE")
+        && !image.is_empty()
+    {
+        return Ok(vec![image, "--cli".into()]);
+    }
+    let exe = std::env::current_exe().map_err(|e| format!("can't find the zack executable: {e}"))?;
+    Ok(vec![command_line(&exe).display().to_string()])
+}
+
+/// The app's program can't run commands: use the one that comes with it.
+fn command_line(exe: &Path) -> PathBuf {
+    if exe.file_stem().is_some_and(|s| s == "zack-app") {
+        exe.with_file_name(if cfg!(windows) { "zack.exe" } else { "zack" })
+    } else {
+        exe.to_path_buf()
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -58,7 +77,9 @@ pub fn spawn_detached(home: Option<&Path>, extra: &[String], token: Option<&str>
     }
     let file = std::fs::OpenOptions::new().create(true).append(true).open(log).map_err(|e| e.to_string())?;
     let err = file.try_clone().map_err(|e| e.to_string())?;
-    let mut cmd = Command::new(exe()?);
+    let program = program()?;
+    let mut cmd = Command::new(&program[0]);
+    cmd.args(&program[1..]);
     if let Some(t) = token {
         cmd.env("ZACK_WEB_TOKEN", t);
     }
@@ -105,7 +126,7 @@ mod imp {
 
     pub fn install(home: Option<&Path>) -> Result<(), String> {
         // `zack serve --detach` starts the server without a console window and returns.
-        let mut parts = vec![quote(&exe()?.display().to_string())];
+        let mut parts: Vec<String> = program()?.iter().map(|p| quote(p)).collect();
         parts.extend(serve_args(home).iter().map(|a| quote(a)));
         parts.push("--detach".into());
         reg(&["add", KEY, "/v", NAME, "/t", "REG_SZ", "/d", &parts.join(" "), "/f"]).map(|_| ())
@@ -155,7 +176,7 @@ mod imp {
 
     pub fn install(home: Option<&Path>) -> Result<(), String> {
         let path = plist()?;
-        let mut args = vec![exe()?.display().to_string()];
+        let mut args = program()?;
         args.extend(serve_args(home));
         let args: String = args.iter().map(|a| format!("<string>{}</string>", xml(a))).collect();
         let log = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Library/Logs/zack.log");
@@ -223,7 +244,7 @@ mod imp {
 
     pub fn install(home: Option<&Path>) -> Result<(), String> {
         let path = unit()?;
-        let mut cmd = vec![quote(&exe()?.display().to_string())];
+        let mut cmd: Vec<String> = program()?.iter().map(|p| quote(p)).collect();
         cmd.extend(serve_args(home).iter().map(|a| quote(a)));
         let body = format!(
             "[Unit]\nDescription=zack mail (web UI and API)\nAfter=network-online.target\n\n[Service]\nExecStart={}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n",
@@ -263,13 +284,27 @@ pub use imp::{install, resume, status, uninstall};
 /// Whether the registered command starts this executable.
 pub fn is_this_copy() -> bool {
     let Some(command) = status().command else { return false };
-    let Ok(exe) = exe() else { return false };
+    let Ok(program) = program() else { return false };
     // Windows shows the command itself, the others the file that holds it.
     let text = if cfg!(windows) { command } else { std::fs::read_to_string(&command).unwrap_or_default() };
-    text.contains(&exe.display().to_string())
+    text.contains(&program[0])
 }
 
 /// The profile directory to pass on, when zack runs on a non-default one.
 pub fn current_home() -> Option<PathBuf> {
     std::env::var_os("ZACK_HOME").map(PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::command_line;
+    use std::path::Path;
+
+    #[test]
+    fn the_app_hands_over_to_its_command_line() {
+        let name = |p: &str| command_line(Path::new(p)).file_name().unwrap().to_string_lossy().into_owned();
+        let cli = if cfg!(windows) { "zack.exe" } else { "zack" };
+        assert_eq!(name("/opt/zack/zack-app"), cli, "or starting at login would open a window");
+        assert_eq!(name("/usr/bin/zack"), "zack");
+    }
 }

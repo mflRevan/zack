@@ -1,7 +1,6 @@
-PRAGMA journal_mode = WAL;
-PRAGMA synchronous = NORMAL;
-PRAGMA foreign_keys = ON;
-PRAGMA temp_store = MEMORY;
+-- Changing this file is safe for existing databases when it only adds: new tables, new columns
+-- (also in `COLUMNS`, lib.rs), and triggers, which are made anew on every upgrade. A table that
+-- changes shape needs a step in `Store::upgrade`; the upgrade tests fail without one.
 
 CREATE TABLE IF NOT EXISTS folders (
     id               INTEGER PRIMARY KEY,

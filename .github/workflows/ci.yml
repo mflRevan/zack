@@ -1,6 +1,9 @@
 name: ci
 on:
   pull_request:
+  # Trying something out before it goes to main: checks only, nothing is published.
+  push:
+    branches: ["try/**"]
   # Pushes to main are checked by release.yml, which calls this and then builds the dev channel.
   workflow_call:
 
@@ -53,6 +56,7 @@ jobs:
         include:
           - { os: windows-latest, bundle: nsis, target: x86_64-pc-windows-msvc }
           - { os: ubuntu-22.04, bundle: appimage, target: x86_64-unknown-linux-gnu }
+          - { os: macos-latest, bundle: app, target: aarch64-apple-darwin }
     runs-on: ${{ matrix.os }}
     env:
       APPIMAGE_EXTRACT_AND_RUN: "1"
@@ -75,16 +79,20 @@ jobs:
       - name: Build two versions with a key of their own
         shell: bash
         run: |
+          set -e
           npx --yes @tauri-apps/cli@2.13.1 signer generate --ci -w "$RUNNER_TEMP/test.key" -p test > /dev/null
           export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/test.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=test
           export ZACK_UPDATE_PUBKEY="$(cat "$RUNNER_TEMP/test.key.pub")"
-          for v in 0.1.0 0.1.1-dev.1; do
-            python scripts/build_app.py --debug --skip-web --bundles ${{ matrix.bundle }} --target ${{ matrix.target }} --version $v
-            mkdir -p "builds/$v" && cp target/${{ matrix.target }}/debug/bundle/${{ matrix.bundle }}/*_"$v"_* "builds/$v/"
+          # Numbers no release has, so a test build is never mistaken for one.
+          for v in 98.0.0 98.0.1-dev.1; do
+            python scripts/build_app.py --debug --skip-web --bundles ${{ matrix.bundle }} --target ${{ matrix.target }} --version $v --out builds
           done
       # The last one built: the bundler clears its folder between AppImages.
-      - run: python scripts/smoke_app.py --debug --target ${{ matrix.target }} --version 0.1.1-dev.1
-      - run: python scripts/update_check.py --old builds/0.1.0 --new builds/0.1.1-dev.1
+      - run: python scripts/smoke_app.py --debug --target ${{ matrix.target }} --version 98.0.1-dev.1
+      - run: python scripts/update_check.py --old builds/98.0.0 --new builds/98.0.1-dev.1
+      - name: From the last release through updating, login, PATH, uninstalling and back
+        if: always()
+        run: python scripts/lifecycle_check.py --new builds/98.0.0 --version 98.0.0
 
   web:
     runs-on: ubuntu-latest

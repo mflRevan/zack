@@ -450,3 +450,112 @@ fn message_ids_are_never_reused() {
     assert!(new > newest, "{new} must not be {newest} again");
     assert_eq!(s.newer_than(newest, "inbox", 10).unwrap().len(), 1, "cursors see it");
 }
+
+/// Databases as earlier versions left them. After each release, add its structure here (see
+/// `upgrades/0.1.0.sql`); scripts/lifecycle_check.py also upgrades from the real last release.
+fn earlier_versions() -> Vec<(&'static str, String)> {
+    let released = include_str!("upgrades/0.1.0.sql").replace("\r\n", "\n");
+    // Development builds of one day had another `id_floor`; 0.1.0 then failed to start on them.
+    let cut = |sql: &str, from: &str, to: &str| {
+        let a = sql.find(from).unwrap_or_else(|| panic!("{from}"));
+        let b = a + sql[a..].find(to).unwrap() + to.len();
+        format!("{}{}", &sql[..a], &sql[b..])
+    };
+    let mut interim = cut(&released, "CREATE TABLE id_floor", ";\n");
+    interim = cut(&interim, "CREATE TRIGGER messages_id_floor", "END;\n");
+    interim = cut(&interim, "CREATE TRIGGER drafts_id_floor", "END;\n");
+    interim = cut(&interim, "INSERT INTO id_floor", ";\n");
+    interim.push_str(
+        "CREATE TABLE id_floor (one INTEGER PRIMARY KEY CHECK (one = 1), id INTEGER NOT NULL);
+         INSERT INTO id_floor VALUES (1, 41);
+         CREATE TRIGGER messages_id_floor AFTER DELETE ON messages BEGIN UPDATE id_floor SET id = max(id, old.id); END;",
+    );
+    vec![("0.1.0", released), ("interim", interim)]
+}
+
+fn shape(c: &rusqlite::Connection) -> Vec<(String, Vec<String>)> {
+    let mut st = c.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").unwrap();
+    let tables: Vec<String> = st.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+    let columns = |t: &str| {
+        let mut st = c.prepare(&format!("PRAGMA table_info(\"{t}\")")).unwrap();
+        let mut v: Vec<String> = st.query_map([], |r| r.get(1)).unwrap().map(Result::unwrap).collect();
+        v.sort();
+        v
+    };
+    tables.iter().map(|t| (t.clone(), columns(t))).collect()
+}
+
+#[test]
+fn databases_of_earlier_versions_upgrade_and_keep_their_data() {
+    let fresh = Store::open_in_memory().unwrap();
+    for (name, sql) in earlier_versions() {
+        let dir = std::env::temp_dir().join(format!("zack-up-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("zack.db");
+        let _ = std::fs::remove_file(&path);
+        {
+            let c = rusqlite::Connection::open(&path).unwrap();
+            c.execute_batch(&sql).unwrap_or_else(|e| panic!("{name}: {e}"));
+            c.execute_batch(
+                "INSERT INTO folders (id, account, path, role) VALUES (1, 'hz', 'INBOX', 'inbox');
+                 INSERT INTO messages (id, folder_id, remote_id, message_id, thread_key, subject) VALUES (40, 1, '1', 'a@x', 'a@x', 'Kept');
+                 INSERT INTO thread_tags VALUES ('hz', 'a@x', 'mine', 'human', 1);
+                 INSERT INTO drafts (account, compose, status, origin, created_at) VALUES ('hz', '{\"account\":\"hz\",\"subject\":\"Unsent\"}', 'pending', 'human', 1);",
+            )
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        for round in 0..2 {
+            let mut s = Store::open(&path).unwrap_or_else(|e| panic!("{name}, round {round}: {}", e.message));
+            assert_eq!(shape(&s.conn), shape(&fresh.conn), "{name}: same tables and columns as a new database");
+            let kept = s.summary(40).unwrap().unwrap();
+            assert_eq!((kept.subject.as_str(), kept.tags.as_slice()), ("Kept", &["mine".to_string()][..]), "{name}");
+            assert_eq!(s.drafts(None).unwrap()[0].compose.subject, "Unsent", "{name}");
+            // It works, not only opens: new mail, deleting, drafts.
+            s.apply(1, SyncBatch::Upsert(vec![msg(100 + round, "New", "x@y", "hi", true)])).unwrap();
+            let id = s.max_message_id().unwrap();
+            assert!(id > 40 && (name != "interim" || id > 41), "{name}: {id}");
+            s.delete_messages(&[id]).unwrap();
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[test]
+fn a_failed_upgrade_changes_nothing() {
+    let dir = std::env::temp_dir().join(format!("zack-fail-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("zack.db");
+    let _ = std::fs::remove_file(&path);
+    let c = rusqlite::Connection::open(&path).unwrap();
+    // `drafts` is something this version can't use.
+    c.execute_batch(include_str!("upgrades/0.1.0.sql")).unwrap();
+    c.execute_batch("DROP TABLE drafts; CREATE VIEW drafts AS SELECT 1 AS id; CREATE TRIGGER t AFTER INSERT ON folders BEGIN SELECT 1; END;")
+        .unwrap();
+    let dump = |c: &rusqlite::Connection| -> Vec<Option<String>> {
+        let mut st = c.prepare("SELECT sql FROM sqlite_master ORDER BY name").unwrap();
+        st.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+    };
+    let before = dump(&c);
+    let err = Store::open(&path).err().expect("can't be opened");
+    assert!(err.message.contains("left unchanged"), "{}", err.message);
+    assert_eq!(dump(&c), before);
+    drop(c);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn opening_an_upgraded_database_needs_no_write_lock() {
+    let dir = std::env::temp_dir().join(format!("zack-lock-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("zack.db");
+    drop(Store::open(&path).unwrap());
+    // Another process is writing for a long time (a first sync): a CLI call must still start.
+    let busy = rusqlite::Connection::open(&path).unwrap();
+    busy.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let started = std::time::Instant::now();
+    let s = Store::open(&path).unwrap();
+    assert!(s.list(&ListQuery::default()).unwrap().is_empty());
+    assert!(started.elapsed().as_secs() < 5);
+    drop((s, busy));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
