@@ -7,8 +7,6 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[cfg(target_os = "linux")]
-mod graphics;
 mod server;
 mod update;
 mod window;
@@ -62,7 +60,13 @@ fn main() {
         unsafe { std::env::set_var("ZACK_HOME", home) };
     }
     #[cfg(target_os = "linux")]
-    graphics::prepare();
+    if std::path::Path::new("/proc/driver/nvidia").exists()
+        && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
+    {
+        // WebKitGTK's DMA-BUF renderer shows an empty window with NVIDIA's driver.
+        // SAFETY: as above.
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
     log_to_file();
 
     let mut builder = tauri::Builder::default();
