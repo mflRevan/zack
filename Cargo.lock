@@ -6108,7 +6108,7 @@ dependencies = [
 
 [[package]]
 name = "zack-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "futures",
  "semver",
@@ -6132,7 +6132,7 @@ dependencies = [
 
 [[package]]
 name = "zack-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "cliclack",
@@ -6151,7 +6151,7 @@ dependencies = [
 
 [[package]]
 name = "zack-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "schemars 1.2.3",
  "serde",
@@ -6162,7 +6162,7 @@ dependencies = [
 
 [[package]]
 name = "zack-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "directories",
  "futures",
@@ -6186,7 +6186,7 @@ dependencies = [
 
 [[package]]
 name = "zack-imap"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-imap",
  "futures",
@@ -6201,7 +6201,7 @@ dependencies = [
 
 [[package]]
 name = "zack-mcp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rmcp",
  "schemars 1.2.3",
@@ -6215,7 +6215,7 @@ dependencies = [
 
 [[package]]
 name = "zack-mime"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "mail-parser",
  "zack-core",
@@ -6223,7 +6223,7 @@ dependencies = [
 
 [[package]]
 name = "zack-oauth"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -6238,7 +6238,7 @@ dependencies = [
 
 [[package]]
 name = "zack-sim"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rusqlite",
  "serde",
@@ -6250,7 +6250,7 @@ dependencies = [
 
 [[package]]
 name = "zack-smtp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lettre",
  "thiserror 2.0.21",
@@ -6259,7 +6259,7 @@ dependencies = [
 
 [[package]]
 name = "zack-store"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lz4_flex",
  "rusqlite",
@@ -6271,7 +6271,7 @@ dependencies = [
 
 [[package]]
 name = "zack-web"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "futures",

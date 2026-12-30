@@ -87,8 +87,10 @@ pub fn open_error(app: &AppHandle, message: &str, home: Option<&Path>, updater: 
             if to.host_str() != Some(ACTIONS) {
                 return matches!(to.scheme(), "tauri" | "about") || to.host_str() == Some("tauri.localhost");
             }
+            tracing::warn!("pressed: {}", to.as_str().chars().take(900).collect::<String>());
             let updater = asked.clone();
             match to.path() {
+                "/said" => {}
                 "/install" => updater.install(),
                 "/releases" => open_outside(&RELEASES.parse().expect("valid")),
                 _ => {
@@ -106,7 +108,12 @@ pub fn open_error(app: &AppHandle, message: &str, home: Option<&Path>, updater: 
                 break; // the window is gone
             }
             if clicks_itself() {
-                let _ = w.eval("const b = document.getElementById('act'); b.hidden || b.click()");
+                // First what the page shows, for the log; then the button.
+                let _ = w.eval(format!(
+                    "(() => {{ const b = document.getElementById('act'); if (!window.said) {{ window.said = 1; \
+                     location.href = 'https://{ACTIONS}/said?' + encodeURIComponent(document.body.innerText) }} \
+                     else if (!b.hidden) b.click() }})()"
+                ));
             }
             tokio::time::sleep(Duration::from_millis(400)).await;
         }

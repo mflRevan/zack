@@ -25,3 +25,5 @@
 - Message ids never repeat (`id_floor`), but change when mail moves: anything kept for later (undo, rules, state) is keyed by Message-ID or thread key.
 - Config is shared by several zack processes: read it through `Engine::cfg()`, change it only through `Engine::update_config` (locks, re-reads, saves).
 - HTTP 401 is only zack's own access token; a mail server refusing a login is 424.
+- Database: `Store::upgrade` runs in one transaction whenever the schema's text changed (`schema_stamp`). Only add to `schema.sql`; a table that changes shape needs a step there, tested against `store/src/upgrades/*.sql`. Commands that aren't about mail (`service`, `before-uninstall`) must not open the mailbox.
+- Installers are only ever run on throwaway machines: `smoke_app.py`, `update_check.py` and `lifecycle_check.py` need `CI=true`, because Windows knows one zack per user. Push to a branch `try/<name>` to run them; it publishes nothing.
