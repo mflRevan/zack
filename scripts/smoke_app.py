@@ -9,6 +9,7 @@ silently into that folder and uninstalled again.
 import argparse
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -32,12 +33,28 @@ def check(ok, what):
         sys.exit(1)
 
 
+def broken_mailbox(db):
+    """Put a database in its place that no version can use (`drafts` isn't a table)."""
+    for ext in ("-wal", "-shm"):
+        Path(f"{db}{ext}").unlink(missing_ok=True)
+    db.rename(f"{db}.kept")
+    c = sqlite3.connect(db)
+    c.executescript("CREATE VIEW drafts AS SELECT 1 AS id;")
+    c.close()
+
+
+def restore_mailbox(db):
+    for ext in ("", "-wal", "-shm"):
+        Path(f"{db}{ext}").unlink(missing_ok=True)
+    Path(f"{db}.kept").rename(db)
+
+
 def not_over_a_real_install():
-    """Windows knows one zack per user: a test install would take the place of the real one."""
-    if os.name == "nt":
-        key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\zack"
-        if subprocess.run(["reg", "query", key], capture_output=True).returncode == 0:
-            sys.exit("zack is installed here, and this check would replace it. Run it on another machine (CI does).")
+    """Windows knows one zack per user: a test install would take the place of the real one, and
+    uninstalling it would remove the real one's shortcut. Only on throwaway machines; asking the
+    registry isn't enough, some programs (and what they start) see their own copy of it."""
+    if os.name == "nt" and os.environ.get("CI") != "true":
+        sys.exit("this installs zack for the current user; it only runs on throwaway machines (CI=true)")
 
 
 def processes(folder):

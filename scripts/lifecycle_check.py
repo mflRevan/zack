@@ -24,7 +24,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from smoke_app import check, run
+from smoke_app import broken_mailbox, check, restore_mailbox, run
 
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 HOME = Path.home()
@@ -235,24 +235,20 @@ def main():
     check(not (CONFIG / "serve.json").exists(), "and nothing says it is")
 
     print("== a mailbox this version can't open", flush=True)
-    keep = WORK / "zack.db"
-    shutil.copy2(DATA / "zack.db", keep)
-    c = sqlite3.connect(DATA / "zack.db")
-    c.executescript("PRAGMA user_version = 1; DROP TABLE drafts; CREATE VIEW drafts AS SELECT 1 AS id;")
-    c.close()
+    broken_mailbox(DATA / "zack.db")
     p2 = subprocess.Popen([str(x) for x in APP])
     log = DATA / "zack-app.log"
     until("it says so", lambda: "left unchanged" in log.read_text(errors="replace"))
     time.sleep(4)
     check(p2.poll() is None, "in a window that stays")
     quit_app(p2)
-    shutil.copy2(keep, DATA / "zack.db")
+    restore_mailbox(DATA / "zack.db")
 
     print("== uninstalling", flush=True)
     if WINDOWS:
         run(FOLDER / "uninstall.exe", "/S")
         until("the programs are gone", lambda: {f.name for f in FOLDER.iterdir()} == {"data"}, 40)
-        check(user_path() == path_before, "the PATH is as it was")
+        check(user_path() == path_before, f"the PATH is as it was: {path_before!r} {user_path()!r}")
     else:
         app = start(a.version)
         call("DELETE", "/command")

@@ -74,11 +74,11 @@ mod imp {
         }
     }
 
-    // The raw value: reading it the usual way would expand and so freeze entries like
+    // Everything else stays to the letter, empty entries included. The raw value: reading it the usual way would expand and so freeze entries like
     // %USERPROFILE%\bin.
     const READ: &str = "$k = Get-Item 'HKCU:\\Environment'
         $p = [string]$k.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-        $parts = @($p -split ';' | Where-Object { $_ -ne '' })
+        $parts = @($p -split ';')
         $rest = @($parts | Where-Object { $_.TrimEnd('\\') -ne $env:ZACK_DIR })";
     // Setting any variable through .NET tells running programs that the environment changed.
     const TELL: &str = "[Environment]::SetEnvironmentVariable('ZACK_PATH_CHANGED', $null, 'User')";

@@ -16,7 +16,7 @@ pub struct Server {
 impl Server {
     /// Open the profile and serve it; returns once the port answers.
     pub fn start(updater: Arc<dyn zack_web::update::Updater>) -> Result<Self, String> {
-        let (stop, mut stopping) = tokio::sync::watch::channel(false);
+        let (stop, stopping) = tokio::sync::watch::channel(false);
         let (up_tx, up) = mpsc::channel::<Result<u16, String>>();
         let (done_tx, done) = mpsc::channel();
         let run = move || {
@@ -24,24 +24,34 @@ impl Server {
             let res = (|| {
                 let engine = Arc::new(Engine::open_default().map_err(|e| e.message)?);
                 take_over(&engine);
-                let port = free_port(engine.server_config().port)?;
-                let mut opts = zack_cli::server_options(engine.clone());
-                opts.overrides.port = Some(port);
-                opts.updater = Some(updater);
-                // Found by CLI calls, which then run in here. Removed again when this ends.
-                let mut registration = None;
-                let registered = engine.clone();
-                let listening = |port| {
-                    registration = Some(zack_cli::register(&registered, port));
-                    let _ = up_tx.send(Ok(port));
-                };
-                let stop = async move {
-                    let _ = stopping.wait_for(|s| *s).await;
-                };
                 let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
-                rt.map_err(|e| e.to_string())?
-                    .block_on(Box::pin(zack_web::serve(engine, opts, stop, listening, |_, _| {})))
-                    .map_err(|e| e.to_string())
+                let rt = rt.map_err(|e| e.to_string())?;
+                let mut opts = zack_cli::server_options(engine.clone());
+                opts.updater = Some(updater);
+                // Another program can take the port between finding it free and using it (several
+                // start when the user logs in): then look again.
+                for attempt in 1.. {
+                    let mut opts = opts.clone();
+                    opts.overrides.port = Some(free_port(engine.server_config().port)?);
+                    // Found by CLI calls, which then run in here. Removed again when this ends.
+                    let mut registration = None;
+                    let listening = |port| {
+                        registration = Some(zack_cli::register(&engine, port));
+                        let _ = up_tx.send(Ok(port));
+                    };
+                    let mut stopping = stopping.clone();
+                    let stop = async move {
+                        let _ = stopping.wait_for(|s| *s).await;
+                    };
+                    let served = zack_web::serve(engine.clone(), opts, stop, listening, |_, _| {});
+                    match rt.block_on(Box::pin(served)) {
+                        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && attempt < 10 => {
+                            std::thread::sleep(Duration::from_millis(50 * attempt));
+                        }
+                        done => return done.map_err(|e| e.to_string()),
+                    }
+                }
+                unreachable!("the last attempt returns")
             })();
             if let Err(e) = res {
                 tracing::error!("server: {e}");

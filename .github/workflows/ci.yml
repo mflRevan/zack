@@ -93,6 +93,13 @@ jobs:
       - name: From the last release through updating, login, PATH, uninstalling and back
         if: always()
         run: python scripts/lifecycle_check.py --new builds/98.0.0 --version 98.0.0
+      # To try a build by hand on a system CI doesn't have.
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.bundle == 'appimage'
+        with:
+          name: test-appimage
+          path: builds/98.0.0/*.AppImage
+          retention-days: 3
 
   web:
     runs-on: ubuntu-latest

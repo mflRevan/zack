@@ -57,6 +57,17 @@ pub fn open(app: &AppHandle, url: &str, home: Option<&Path>, smoke_test: bool) -
         });
     if smoke_test {
         b = smoke(app, b);
+    } else {
+        #[cfg(target_os = "linux")]
+        {
+            let loaded = Arc::new(AtomicBool::new(false));
+            crate::graphics::watch(app.clone(), loaded.clone());
+            b = b.on_page_load(move |_, p| {
+                if p.event() == PageLoadEvent::Finished {
+                    loaded.store(true, Ordering::Relaxed);
+                }
+            });
+        }
     }
     b.build()?;
     Ok(())

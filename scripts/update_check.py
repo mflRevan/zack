@@ -15,7 +15,6 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -26,7 +25,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from smoke_app import check, not_over_a_real_install, processes, run
+from smoke_app import broken_mailbox, check, not_over_a_real_install, processes, restore_mailbox, run
 
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 
@@ -180,18 +179,14 @@ def main():
         stop_app()
         app.until("it closes", lambda: not (home / "serve.json").exists())
         time.sleep(1)
-        c = sqlite3.connect(home / "zack.db")
-        c.executescript("PRAGMA user_version = 1; ALTER TABLE drafts RENAME TO drafts_kept; CREATE VIEW drafts AS SELECT 1 AS id;")
-        c.close()
+        broken_mailbox(home / "zack.db")
         offer(new)
         served.clear()
         app.until("Development is chosen", lambda: use_dev(home))
         started = subprocess.Popen([str(c) for c in [*cmd, "--home", home]], env=env)
         app.until("it can't start, and says why", lambda: "left unchanged" in (home / "zack-app.log").read_text(errors="replace"))
         app.until("and looks for an update anyway", lambda: served and "latest.json" in served[-1])
-        c = sqlite3.connect(home / "zack.db")
-        c.executescript("DROP VIEW drafts; ALTER TABLE drafts_kept RENAME TO drafts;")  # what the update would fix
-        c.close()
+        restore_mailbox(home / "zack.db")  # what the update would fix
         (home / "press-update").touch()
         app.until(f"it comes back as {v_new}, working", lambda: app.call("GET", "/status")["version"] == v_new, 120)
         names = [Path(x).name for x in processes(folder)]
