@@ -22,6 +22,12 @@
       "author": "claude",
       "body": "**Review** (done at the owner's request: fresh reviewers judged the code against the ticket, checks ran on simulated mail)\r\n\r\nFailed review. Found: with Tailscale on, a web page on this computer could reach the API through DNS rebinding; turning remote access off hung while a remote tab was open; port overrides were lost with `--detach`, and `token --rotate` could report success while the old token still worked.\r\n\r\nFixed, with a regression test where it is server code; stays here until that is pushed. Not tested against a live tailnet.",
       "created": "2026-12-29T20:09:37.657168300Z"
+    },
+    {
+      "id": "c-3",
+      "author": "claude",
+      "body": "The fixes shipped in 0.1.0. Stays here: remote access over a live tailnet hasn't been tried since.",
+      "created": "2026-12-31T00:45:43.101220800Z"
     }
   ],
   "activity": [
@@ -54,9 +60,9 @@
       "detail": "Review"
     }
   ],
-  "next_comment": 3,
+  "next_comment": 4,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-16T18:32:57.756270500Z",
-  "updated": "2026-12-29T20:09:37.657168300Z"
+  "updated": "2026-12-31T00:45:43.101220800Z"
 }

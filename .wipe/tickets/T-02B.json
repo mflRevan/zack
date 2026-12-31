@@ -21,6 +21,12 @@
       "author": "claude",
       "body": "**Review** (done at the owner's request: fresh reviewers judged the code against the ticket, checks ran on simulated mail)\r\n\r\nAgents are kept out, one-click is HTTPS only without redirects. Found: unsubscribing by mail sent damaged addresses and tokens.\r\n\r\nFixed, with a regression test where it is server code; stays here until that is pushed. Gap: \"last opened\" and \"Archive all\" are still missing.",
       "created": "2026-12-29T20:09:40.048544600Z"
+    },
+    {
+      "id": "c-3",
+      "author": "claude",
+      "body": "**Approved**\n\nThe fixes from the review shipped in 0.1.0 and passed the checks on Windows, macOS and Linux. Approved at the owner's request. The two missing criteria have a ticket of their own.",
+      "created": "2026-12-31T00:45:41.823122Z"
     }
   ],
   "activity": [
@@ -40,11 +46,17 @@
       "actor": "claude",
       "kind": "moved",
       "detail": "Review"
+    },
+    {
+      "ts": "2026-12-31T00:45:41.823122Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Done"
     }
   ],
-  "next_comment": 3,
+  "next_comment": 4,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-17T00:51:18.037872800Z",
-  "updated": "2026-12-29T20:09:40.048544600Z"
+  "updated": "2026-12-31T00:45:41.823122Z"
 }

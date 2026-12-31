@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "T-043",
+  "uid": "161bc9ae92504265",
+  "title": "Exchange: let a skipped folder be switched on again",
+  "body": "Part of @T-006. Left over from the review of @T-021: folders zack takes for calendars, contacts and the like never show up under Settings, Storage, so a mail folder with such a name can't be turned on.",
+  "priority": "p3",
+  "labels": [
+    "sync"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-31T00:45:41.573470700Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-31T00:45:41.573470700Z",
+  "updated": "2026-12-31T00:45:41.573470700Z"
+}

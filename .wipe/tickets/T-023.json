@@ -22,6 +22,12 @@
       "author": "claude",
       "body": "**Review** (done at the owner's request: fresh reviewers judged the code against the ticket, checks ran on simulated mail)\r\n\r\nAs T-013. Fixed: Windows' keychain holds about 1,280 characters per entry, less than a Microsoft refresh token, so long secrets are now split. Still needs one real sign-in.",
       "created": "2026-12-29T20:09:35.308201600Z"
+    },
+    {
+      "id": "c-3",
+      "author": "claude",
+      "body": "Stays here until one real sign-in worked.",
+      "created": "2026-12-31T00:45:43.871060100Z"
     }
   ],
   "activity": [
@@ -37,9 +43,9 @@
       "detail": "Review"
     }
   ],
-  "next_comment": 3,
+  "next_comment": 4,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-16T21:40:07.727131800Z",
-  "updated": "2026-12-29T20:09:35.308201600Z"
+  "updated": "2026-12-31T00:45:43.871060100Z"
 }

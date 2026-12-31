@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "T-042",
+  "uid": "e820651952f54c43",
+  "title": "Senders: last opened, and Archive all",
+  "body": "Part of @T-004. Left over from the review of @T-02B.\r\n\r\n- [ ] Show when mail of a sender was last opened\r\n- [ ] Archive everything from a sender in one click",
+  "priority": "p3",
+  "labels": [
+    "feature"
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-31T00:45:41.324111300Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2026-12-31T00:45:41.324111300Z",
+  "updated": "2026-12-31T00:45:41.324111300Z"
+}

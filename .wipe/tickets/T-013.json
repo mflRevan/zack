@@ -21,6 +21,12 @@
       "author": "claude",
       "body": "**Review** (done at the owner's request: fresh reviewers judged the code against the ticket, checks ran on simulated mail)\r\n\r\nState, PKCE and the loopback redirect are right, tokens are verified before they are stored. Fixed: an idle browser connection could stall the sign-in; it is refused from a remote device, where it can't finish. Still needs one real sign-in.",
       "created": "2026-12-29T20:09:34.878377200Z"
+    },
+    {
+      "id": "c-3",
+      "author": "claude",
+      "body": "Stays here until one real sign-in worked.",
+      "created": "2026-12-31T00:45:43.607311600Z"
     }
   ],
   "activity": [
@@ -42,9 +48,9 @@
       "detail": "Review"
     }
   ],
-  "next_comment": 3,
+  "next_comment": 4,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-16T18:32:56.881945500Z",
-  "updated": "2026-12-29T20:09:34.878377200Z"
+  "updated": "2026-12-31T00:45:43.607311600Z"
 }

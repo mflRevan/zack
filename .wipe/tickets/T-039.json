@@ -21,6 +21,12 @@
       "author": "claude",
       "body": "**Review** (done at the owner's request: fresh reviewers judged the code against the ticket, checks ran on simulated mail)\r\n\r\nHolds up; guide and skill promised examples on every command. Corrected; stays here until that is pushed.",
       "created": "2026-12-29T20:09:43.233957400Z"
+    },
+    {
+      "id": "c-3",
+      "author": "claude",
+      "body": "**Approved**\n\nThe fixes from the review shipped in 0.1.0 and passed the checks on Windows, macOS and Linux. Approved at the owner's request.",
+      "created": "2026-12-31T00:45:40.316722300Z"
     }
   ],
   "activity": [
@@ -34,11 +40,17 @@
       "actor": "claude",
       "kind": "moved",
       "detail": "Review"
+    },
+    {
+      "ts": "2026-12-31T00:45:40.316722300Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Done"
     }
   ],
-  "next_comment": 3,
+  "next_comment": 4,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-17T16:53:09.767426Z",
-  "updated": "2026-12-29T20:09:43.233957400Z"
+  "updated": "2026-12-31T00:45:40.316722300Z"
 }

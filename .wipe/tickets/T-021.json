@@ -22,6 +22,12 @@
       "author": "claude",
       "body": "**Review** (done at the owner's request: fresh reviewers judged the code against the ticket, checks ran on simulated mail)\r\n\r\nHolds up. Gap: a skipped Exchange folder can't be switched back on.",
       "created": "2026-12-29T20:09:35.764936800Z"
+    },
+    {
+      "id": "c-3",
+      "author": "claude",
+      "body": "**Approved**\n\nThe fixes from the review shipped in 0.1.0 and passed the checks on Windows, macOS and Linux. Approved at the owner's request. The gap has a ticket of its own.",
+      "created": "2026-12-31T00:45:42.077992700Z"
     }
   ],
   "activity": [
@@ -41,11 +47,17 @@
       "actor": "claude",
       "kind": "moved",
       "detail": "Review"
+    },
+    {
+      "ts": "2026-12-31T00:45:42.077992700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Done"
     }
   ],
-  "next_comment": 3,
+  "next_comment": 4,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-16T21:39:57.912662100Z",
-  "updated": "2026-12-29T20:09:35.764936800Z"
+  "updated": "2026-12-31T00:45:42.077992700Z"
 }

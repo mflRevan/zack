@@ -10,16 +10,30 @@
     "distribution",
     "agentic"
   ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Approved**\n\nDone in 0.1.1: Settings, Agents. Checked on fresh Windows, macOS and Linux machines, and taken away again when uninstalling.",
+      "created": "2026-12-31T00:45:42.332609300Z"
+    }
+  ],
   "activity": [
     {
       "ts": "2026-12-29T20:10:04.604420600Z",
       "actor": "claude",
       "kind": "created"
+    },
+    {
+      "ts": "2026-12-31T00:45:42.332609300Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Done"
     }
   ],
-  "next_comment": 1,
+  "next_comment": 2,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-29T20:10:04.604420600Z",
-  "updated": "2026-12-29T20:10:04.604420600Z"
+  "updated": "2026-12-31T00:45:42.332609300Z"
 }

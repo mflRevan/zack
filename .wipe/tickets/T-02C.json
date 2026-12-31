@@ -21,6 +21,12 @@
       "author": "claude",
       "body": "**Review** (done at the owner's request: fresh reviewers judged the code against the ticket, checks ran on simulated mail)\r\n\r\nFailed review. Found: flag undo changed messages that were already read, failed once the mail had moved, and moves that stopped halfway were never logged.\r\n\r\nFixed, with a regression test where it is server code; stays here until that is pushed.",
       "created": "2026-12-29T20:09:40.452111200Z"
+    },
+    {
+      "id": "c-3",
+      "author": "claude",
+      "body": "**Approved**\n\nThe fixes from the review shipped in 0.1.0 and passed the checks on Windows, macOS and Linux. Approved at the owner's request.",
+      "created": "2026-12-31T00:45:38.816555800Z"
     }
   ],
   "activity": [
@@ -40,11 +46,17 @@
       "actor": "claude",
       "kind": "moved",
       "detail": "Review"
+    },
+    {
+      "ts": "2026-12-31T00:45:38.816555800Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Done"
     }
   ],
-  "next_comment": 3,
+  "next_comment": 4,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-17T00:51:18.451425700Z",
-  "updated": "2026-12-29T20:09:40.452111200Z"
+  "updated": "2026-12-31T00:45:38.816555800Z"
 }

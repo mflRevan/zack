@@ -21,6 +21,12 @@
       "author": "claude",
       "body": "**Review** (done at the owner's request: fresh reviewers judged the code against the ticket, checks ran on simulated mail)\r\n\r\nFailed review. Found: the server kept using an old agent policy and could write old settings back; input was lost when a killed server had left its file behind; `ZACK_CHANGESET` was ignored.\r\n\r\nFixed, with a regression test where it is server code; stays here until that is pushed. Built: bodies of unread and personal inbox mail are fetched with the sync. Several agents at once: 24 parallel calls kept apart correctly.",
       "created": "2026-12-29T20:09:42.852520Z"
+    },
+    {
+      "id": "c-3",
+      "author": "claude",
+      "body": "**Approved**\n\nThe fixes from the review shipped in 0.1.0 and passed the checks on Windows, macOS and Linux. Approved at the owner's request.",
+      "created": "2026-12-31T00:45:40.062431300Z"
     }
   ],
   "activity": [
@@ -34,11 +40,17 @@
       "actor": "claude",
       "kind": "moved",
       "detail": "Review"
+    },
+    {
+      "ts": "2026-12-31T00:45:40.062431300Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Done"
     }
   ],
-  "next_comment": 3,
+  "next_comment": 4,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-17T16:53:09.720911Z",
-  "updated": "2026-12-29T20:09:42.852520Z"
+  "updated": "2026-12-31T00:45:40.062431300Z"
 }

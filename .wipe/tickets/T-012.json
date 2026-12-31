@@ -31,6 +31,12 @@
       "author": "claude",
       "body": "**Review** (done at the owner's request: fresh reviewers judged the code against the ticket, checks ran on simulated mail)\r\n\r\nThe code supports what was verified. Added: German folder names (deleted items, junk). Needs the real account to confirm.",
       "created": "2026-12-29T20:09:34.472092400Z"
+    },
+    {
+      "id": "c-4",
+      "author": "claude",
+      "body": "Stays here until someone uses 0.1.1 with the real account.",
+      "created": "2026-12-31T00:45:43.357626400Z"
     }
   ],
   "activity": [
@@ -69,9 +75,9 @@
       "kind": "edited"
     }
   ],
-  "next_comment": 4,
+  "next_comment": 5,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-16T18:32:56.648871400Z",
-  "updated": "2026-12-29T20:09:34.472092400Z"
+  "updated": "2026-12-31T00:45:43.357626400Z"
 }

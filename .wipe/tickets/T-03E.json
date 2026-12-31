@@ -17,6 +17,12 @@
       "body": "Tested on Windows and Linux with a test key and a local server: a changed download is refused, the update installs and restarts with the same profile, a running `zack mcp` goes on (Windows), and Stable takes a development build back. `ci.yml` repeats this for every change. Not tested: the GitHub workflows themselves (nothing is pushed yet) and macOS. Open: the owner creates the update key once; until then nothing is published.",
       "created": "2026-12-29T20:24:20.723189900Z",
       "edited": "2026-12-29T20:39:00.463887100Z"
+    },
+    {
+      "id": "c-2",
+      "author": "claude",
+      "body": "**Approved**\n\nApproved with 0.1.1. Updating, refusing a changed download and going back are checked on all three systems, and a zack that can't start can still update itself.",
+      "created": "2026-12-31T00:45:42.835482300Z"
     }
   ],
   "activity": [
@@ -29,11 +35,17 @@
       "ts": "2026-12-29T20:39:00.069124500Z",
       "actor": "claude",
       "kind": "edited"
+    },
+    {
+      "ts": "2026-12-31T00:45:42.835482300Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Done"
     }
   ],
-  "next_comment": 2,
+  "next_comment": 3,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-29T20:10:04.081313500Z",
-  "updated": "2026-12-29T20:39:00.463887100Z"
+  "updated": "2026-12-31T00:45:42.835482300Z"
 }

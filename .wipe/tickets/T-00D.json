@@ -30,6 +30,12 @@
       "author": "claude",
       "body": "**Review** (done at the owner's request: fresh reviewers judged the code against the ticket, checks ran on simulated mail)\r\n\r\nHolds up; the Outbox's Approve button wasn't lit. Fixed; stays here until that is pushed.",
       "created": "2026-12-29T20:09:31.940939Z"
+    },
+    {
+      "id": "c-3",
+      "author": "claude",
+      "body": "**Approved**\n\nThe fixes from the review shipped in 0.1.0 and passed the checks on Windows, macOS and Linux. Approved at the owner's request.",
+      "created": "2026-12-31T00:45:35.807314700Z"
     }
   ],
   "activity": [
@@ -61,11 +67,17 @@
       "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
       "kind": "priority",
       "detail": "medium"
+    },
+    {
+      "ts": "2026-12-31T00:45:35.807314700Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Done"
     }
   ],
-  "next_comment": 3,
+  "next_comment": 4,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-16T18:32:55.488672800Z",
-  "updated": "2026-12-29T20:09:31.940939Z"
+  "updated": "2026-12-31T00:45:35.807314700Z"
 }

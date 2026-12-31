@@ -40,11 +40,17 @@
       "actor": "claude",
       "kind": "moved",
       "detail": "Review"
+    },
+    {
+      "ts": "2026-12-29T20:58:15.168332300Z",
+      "actor": "Aiman <122385418+mflRevan@users.noreply.github.com>",
+      "kind": "moved",
+      "detail": "Done"
     }
   ],
   "next_comment": 3,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-16T18:32:55.747795100Z",
-  "updated": "2026-12-29T20:09:32.400906700Z"
+  "updated": "2026-12-29T20:58:15.168332300Z"
 }
