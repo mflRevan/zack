@@ -347,7 +347,7 @@ def bump(version, today=None):
     day = today or datetime.date.today().isoformat()
     text = log.read_text(encoding="utf-8").replace("## Unreleased\n", f"## Unreleased\n\n## {version} ({day})\n", 1)
     log.write_text(text, encoding="utf-8", newline="\n")
-    subprocess.run(["cargo", "metadata", "--format-version", "1", "--offline"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["cargo", "update", "--workspace", "--offline"], cwd=ROOT, check=True)
     print(f"{version} is prepared. Commit it, push, and when main is green:\n  git tag v{version} && git push origin v{version}")
 
 

@@ -6,8 +6,13 @@ What changed for people who use zack. The newest version is at
 
 ## Unreleased
 
-- Accounts connect with an app password (or the mailbox password, where the provider allows it). Signing in through the browser is gone: it needed a sign-in app of your own in Google's or Microsoft's console. Accounts that used it need an app password now.
+## 0.1.2 (2027-01-01)
+
+One simpler way to connect accounts, still an alpha.
+
+- Accounts connect with an app password (or the mailbox password, where the provider allows it). Signing in through the browser is gone: it needed a sign-in app of your own in Google's or Microsoft's console. If an account of yours used it, create an app password and enter it under Settings, Accounts, "Change password".
 - Outlook.com and Microsoft 365 can't be connected for now: Microsoft only allows its own browser sign-in.
+- zack has a website: https://mflrevan.github.io/zack/
 
 ## 0.1.1 (2026-12-31)
 
