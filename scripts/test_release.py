@@ -121,7 +121,7 @@ class Publish(Files):
 
     def setUp(self):
         super().setUp()
-        self.releases, self.calls, self.fail_uploads = {}, [], 0
+        self.releases, self.calls, self.fail_uploads, self.refuse_deleting = {}, [], 0, False
         for name, fake in {"gh": self.gh, "signed": lambda data, signature: "bad" not in signature}.items():
             p = mock.patch.object(release, name, fake)
             p.start()
@@ -154,6 +154,8 @@ class Publish(Files):
                 self.calls[-1] += " " + " ".join(f.name for f in paths)
         elif verb == "edit":
             r["draft"] = r["draft"] and "--draft=false" not in args
+        elif verb == "delete-asset" and self.refuse_deleting:
+            code = 1
         elif verb == "delete-asset":
             del r["files"][args[0]]
         elif verb == "delete":
@@ -226,6 +228,14 @@ class Publish(Files):
         manifest = max(i for i, c in enumerate(self.calls) if c == "upload dev latest.json")
         self.assertIn("setup.exe", self.calls[manifest - 2] + self.calls[manifest - 1] + self.calls[manifest - 3])
         self.assertTrue(any("delete-asset" in c for c in last))
+
+    def test_a_leftover_that_stays_is_no_failure(self):
+        self.dev(1, 2)
+        self.refuse_deleting = True
+        files = self.dev(3)
+        self.assertIn(release.files_of("0.2.1-dev.1")[0], files)
+        self.refuse_deleting = False
+        self.assertNotIn(release.files_of("0.2.1-dev.1")[0], self.dev(4))
 
     def test_a_rehearsal_touches_nothing(self):
         self.publish("trial", "0.2.1-dev.5")

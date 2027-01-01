@@ -282,7 +282,9 @@ def publish(channel, version, commit, dist):
     tag_dev(commit)
     gh("release", "edit", "dev", "--prerelease", "--title", f"Development build {version}", "--notes", about)
     for name in outdated(uploaded("dev", [*files, latest]), version):
-        gh("release", "delete-asset", "dev", name, "--yes")
+        # The build is out. What GitHub won't delete now goes with the next one.
+        if gh("release", "delete-asset", "dev", name, "--yes", check=False).returncode:
+            print(f"::notice::{name} stays until the next build", file=sys.stderr)
 
 
 def tag_dev(commit):
