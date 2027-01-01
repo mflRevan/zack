@@ -47,7 +47,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/release.py plan --ref "$GITHUB_REF" --run "$GITHUB_RUN_NUMBER" --has-key "$HAS_KEY" >> "$GITHUB_OUTPUT"
 
-  # A tag on a commit that passed all of them on main doesn't wait for them again.
+  # Once per commit: what passed all of them in a rehearsal or on main isn't checked again.
   checks:
     needs: plan
     if: needs.plan.outputs.checked != 'true'

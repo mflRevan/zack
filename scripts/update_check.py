@@ -24,7 +24,7 @@ import time
 import urllib.error
 from pathlib import Path
 
-from smoke_app import api, broken_mailbox, check, not_over_a_real_install, processes, restore_mailbox, run, settles
+from smoke_app import api, broken_mailbox, check, no_longer_than, not_over_a_real_install, processes, restore_mailbox, run, settles
 
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 
@@ -81,6 +81,7 @@ def main():
     if not WINDOWS and not MAC and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         # One virtual display for all of it: the restarted app must find it still there.
         sys.exit(subprocess.call(["xvfb-run", "-a", "dbus-run-session", "--", sys.executable, *sys.argv]))
+    no_longer_than(480)
     not_over_a_real_install()
     old, new = update_file(a.old), update_file(a.new)
     v_old, v_new = version_of(old), version_of(new)
@@ -116,7 +117,7 @@ def main():
     def stop_app():
         if WINDOWS:
             stop = f"Get-Process zack-app -ErrorAction SilentlyContinue | ? {{ $_.Path -like '{folder}*' }} | % {{ [void]$_.CloseMainWindow() }}"
-            subprocess.run(["powershell", "-NoProfile", "-Command", stop])
+            subprocess.run(["powershell", "-NoProfile", "-Command", stop], timeout=60)
         else:
             subprocess.run(["pkill", "-TERM", "-f", f"zack-app.*{home}|{folder}.*{home}"])
 

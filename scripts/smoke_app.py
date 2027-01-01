@@ -7,6 +7,7 @@ silently into that folder and uninstalled again.
 """
 
 import argparse
+import faulthandler
 import json
 import os
 import shutil
@@ -23,9 +24,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def no_longer_than(seconds):
+    """These checks take under a minute. One that hangs says where, and ends."""
+    faulthandler.dump_traceback_later(seconds, exit=True)
+
+
+def output(cmd, timeout=60, **kw):
+    """Run a command and give back its code and what it printed. Into files, not pipes: a program it
+    leaves running would hold a pipe open, and we would wait for that one, time limit or not."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        r = subprocess.run([str(c) for c in cmd], stdout=out, stderr=err, timeout=timeout, **kw)
+        texts = []
+        for f in (out, err):
+            f.seek(0)
+            texts.append(f.read().decode("utf-8", errors="replace").replace("\r\n", "\n"))
+    return subprocess.CompletedProcess(r.args, r.returncode, *texts)
+
+
 def run(*cmd, timeout=150, **kw):
     print("+", *map(str, cmd), flush=True)
-    r = subprocess.run([str(c) for c in cmd], text=True, capture_output=True, timeout=timeout, **kw)
+    r = output(cmd, timeout, **kw)
     print((r.stdout + r.stderr).strip()[-3000:], flush=True)
     return r
 
@@ -99,11 +117,9 @@ def not_over_a_real_install():
 def processes(folder):
     """Command lines of processes started from `folder`."""
     if os.name == "nt":
-        out = subprocess.check_output(
-            ["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | % { $_.ExecutablePath }"], text=True
-        )
+        out = output(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | % { $_.ExecutablePath }"]).stdout
     else:
-        out = subprocess.check_output(["ps", "-axo", "args="], text=True)
+        out = output(["ps", "-axo", "args="]).stdout
         out = "\n".join(l for l in out.splitlines() if "smoke_app.py" not in l)
     return [l for l in out.splitlines() if str(folder).lower() in l.lower()]
 
@@ -130,6 +146,7 @@ def main():
     p.add_argument("--version", required=True)
     p.add_argument("--debug", action="store_true")
     a = p.parse_args()
+    no_longer_than(240)
     not_over_a_real_install()
     bundle = ROOT / "target" / a.target / ("debug" if a.debug else "release") / "bundle"
     tmp = Path(tempfile.mkdtemp(prefix="zack-smoke-")).resolve()

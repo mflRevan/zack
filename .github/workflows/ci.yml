@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: python3 -m unittest discover -s scripts -p "test_*.py"
+      - run: python3 -m unittest discover -b -s scripts -p "test_*.py"
       - name: Lint the workflows
         env:
           VERSION: 1.7.12
@@ -87,7 +87,7 @@ jobs:
           - { os: ubuntu-22.04, bundle: appimage, target: x86_64-unknown-linux-gnu }
           - { os: macos-latest, bundle: app, target: aarch64-apple-darwin }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       APPIMAGE_EXTRACT_AND_RUN: "1"
     steps:
@@ -116,4 +116,5 @@ jobs:
       # Also when updating failed: the two find different things.
       - name: From the last release through updating, login, PATH, uninstalling and back
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
         run: python scripts/lifecycle_check.py --new builds/98.0.0 --version 98.0.0

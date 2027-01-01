@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 from release import fetch
-from smoke_app import api, broken_mailbox, check, eventually, restore_mailbox, run
+from smoke_app import api, broken_mailbox, check, eventually, no_longer_than, output, restore_mailbox, run
 
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 HOME = Path.home()
@@ -47,8 +47,7 @@ COMMAND = FOLDER / "bin/zack.exe" if WINDOWS else HOME / ".local/bin/zack"
 
 
 def powershell(script):
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", script], text=True, capture_output=True)
-    return r.stdout.strip()
+    return output(["powershell", "-NoProfile", "-Command", script]).stdout.strip()
 
 
 def user_path():
@@ -67,7 +66,7 @@ def running():
     if WINDOWS:
         out = powershell("Get-Process zack,zack-app -EA SilentlyContinue | % { $_.ProcessName }")
         return sorted(out.split())
-    out = subprocess.check_output(["ps", "-axo", "comm="], text=True)
+    out = output(["ps", "-axo", "comm="]).stdout
     names = [Path(l.strip()).name for l in out.splitlines()]
     return sorted(n for n in names if n in ("zack", "zack-app"))
 
@@ -87,9 +86,9 @@ def install(f):
         FOLDER.chmod(0o755)
 
 
-def cli(*args, stdin=None, command=None):
+def cli(*args, command=None):
     cmd = [str(c) for c in [*(command or CLI), *args]]
-    r = subprocess.run(cmd, text=True, encoding="utf-8", capture_output=True, input=stdin, timeout=120)
+    r = output(cmd, 120)
     if r.returncode:
         print("$", *cmd, "\n", (r.stdout + r.stderr)[-800:])
     return r
@@ -150,6 +149,7 @@ def main():
         sys.exit(f"only for throwaway machines: this uses the real profile. {used or 'CI is not set'}")
     if not WINDOWS and not MAC and not os.environ.get("DISPLAY"):
         sys.exit(subprocess.call(["xvfb-run", "-a", "dbus-run-session", "--", sys.executable, *sys.argv]))
+    no_longer_than(480)
     WORK.mkdir(parents=True, exist_ok=True)
     new = next(f for f in Path(a.new).iterdir() if f.suffix != ".sig")
 

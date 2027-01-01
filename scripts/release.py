@@ -94,9 +94,10 @@ def workspace_version():
 
 
 def checked(commit):
-    """Whether every check of this commit passed on main already. Anything unclear is a no."""
+    """Whether every check of this commit passed already, on main or in a rehearsal (the same checks).
+    Anything unclear is a no."""
     api = lambda path: subprocess.run(["gh", "api", f"repos/{REPO}/actions/{path}"], capture_output=True, text=True)
-    runs = api(f"workflows/release.yml/runs?head_sha={commit}&branch=main&event=push")
+    runs = api(f"workflows/release.yml/runs?head_sha={commit}&event=push")
     for run in json.loads(runs.stdout)["workflow_runs"] if runs.returncode == 0 else []:
         jobs = api(f"runs/{run['id']}/jobs?per_page=100")
         if jobs.returncode == 0 and all_passed(json.loads(jobs.stdout)["jobs"]):
@@ -316,11 +317,19 @@ def ed25519(key, message, signature):
         return subprocess.run(cmd.split(), cwd=d, capture_output=True).returncode == 0
 
 
-def fetch(url):
+def fetch(url, limit=120):
+    """Download, with a limit on the whole of it: a connection that trickles starts over."""
     for attempt in range(1, 6):
         try:
-            with urllib.request.urlopen(url, timeout=120) as r:
-                return r.read()
+            end, data = time.time() + limit, bytearray()
+            with urllib.request.urlopen(url, timeout=20) as r:
+                while chunk := r.read1(1 << 20):
+                    data += chunk
+                    if time.time() > end:
+                        raise TimeoutError(f"only {len(data)} bytes in {limit} s")
+                if r.length:
+                    raise ConnectionError(f"{r.length} bytes are missing")
+            return bytes(data)
         except OSError as e:
             if attempt == 5:
                 sys.exit(f"{url}: {e}")
@@ -392,6 +401,7 @@ def main():
     if a.cmd == "plan":
         if a.ref.startswith("refs/tags/"):
             releasable(a.ref.removeprefix("refs/tags/"))
+        if not a.ref.startswith("refs/heads/try/"):
             commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd=ROOT).strip()
             print(f"checked={str(checked(commit)).lower()}")
         for k, v in plan(a.ref, a.run, a.has_key == "true").items():
