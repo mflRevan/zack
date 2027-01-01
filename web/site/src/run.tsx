@@ -120,7 +120,7 @@ export function AgentRun() {
           Sample mailbox
         </Tag>
       </div>
-      <div className="grid @2xl:h-[35rem] @2xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] @5xl:grid-cols-[17rem_minmax(0,19rem)_minmax(0,1fr)]">
+      <div className="grid @5xl:h-[36rem] @2xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] @5xl:grid-cols-[17rem_minmax(0,19rem)_minmax(0,1fr)]">
         {/* What the agent did, as the app lists it. */}
         <div className="flex flex-col gap-1 border-border/60 p-4 @max-5xl:border-b @2xl:@max-5xl:col-span-2 @5xl:border-e">
           <div className="flex min-h-8 items-center gap-2 pb-1">
@@ -200,7 +200,7 @@ export function AgentRun() {
           })}
         </ul>
 
-        <article className="flex min-w-0 flex-col gap-4 overflow-y-auto p-5 @2xl:px-7 @2xl:py-6">
+        <article className="flex min-w-0 flex-col gap-4 overflow-y-auto p-5 @2xl:min-h-[35rem] @2xl:px-7 @2xl:py-6 @5xl:min-h-0">
           <div className="flex flex-col gap-1">
             <p className="m-0 font-heading text-2xl leading-tight font-light">{m.subject}</p>
             <p className="m-0 truncate text-[13px] text-muted-foreground">
