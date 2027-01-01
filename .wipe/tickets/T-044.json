@@ -20,6 +20,12 @@
       "author": "claude",
       "body": "Second version is live (9b687ba): the opening view plays an agent run, limits and keys to try, and the page asks GitHub for the latest release when it opens, so the downloads are never behind.",
       "created": "2027-01-01T17:30:51.484047500Z"
+    },
+    {
+      "id": "c-3",
+      "author": "claude",
+      "body": "0.1.2 was the first release since the site exists: it rebuilt itself and offers 0.1.2 for every system.",
+      "created": "2027-01-01T19:25:37.006940100Z"
     }
   ],
   "activity": [
@@ -35,9 +41,9 @@
       "detail": "Review"
     }
   ],
-  "next_comment": 3,
+  "next_comment": 4,
   "next_check": 1,
   "next_accept": 1,
   "created": "2027-01-01T15:54:41.900867600Z",
-  "updated": "2027-01-01T17:30:51.484047500Z"
+  "updated": "2027-01-01T19:25:37.006940100Z"
 }

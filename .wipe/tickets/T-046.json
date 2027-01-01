@@ -14,6 +14,12 @@
       "author": "claude",
       "body": "**Submitted for review**\n\nOn main since 9b687ba; the first build through it, 0.1.2-dev.10, went out on the first try.\n\n**Tested**\n\n- A full rehearsal on try/pipeline; the whole run on main; 0.1.2-dev.10 and 0.1.1 downloaded again with all signatures valid; 21 script tests\n\n**Not tested**\n\n- Publishing a tagged release through the new steps (the next release)",
       "created": "2027-01-01T18:10:32.163346400Z"
+    },
+    {
+      "id": "c-2",
+      "author": "claude",
+      "body": "0.1.2 went out through it in 13.5 minutes, checks included (before: about 40, or 80 counting main and tag). Installers build next to the checks, a commit is checked once, no check can hang. The first tag was refused by a bug in its own first step (nothing was published); fixed, with a test for every kind of ref.",
+      "created": "2027-01-01T19:25:38.146006400Z"
     }
   ],
   "activity": [
@@ -29,9 +35,9 @@
       "detail": "Review"
     }
   ],
-  "next_comment": 2,
+  "next_comment": 3,
   "next_check": 1,
   "next_accept": 1,
   "created": "2027-01-01T16:56:33.323794900Z",
-  "updated": "2027-01-01T18:10:32.163346400Z"
+  "updated": "2027-01-01T19:25:38.146006400Z"
 }

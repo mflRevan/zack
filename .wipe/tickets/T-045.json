@@ -14,6 +14,12 @@
       "author": "claude",
       "body": "**Submitted for review**\n\nFixed in 7b91edb; the stray file was deleted from v0.1.1 with the owner's approval.\n\n**Tested**\n\n- Unit test: publishing refuses a file of another version; asset list of v0.1.1 checked after the deletion\n\n**Not tested**\n\n- A stable release through the new workflow",
       "created": "2027-01-01T16:09:06.987500400Z"
+    },
+    {
+      "id": "c-2",
+      "author": "claude",
+      "body": "Seen on a real release: v0.1.2 holds exactly its four files and latest.json.",
+      "created": "2027-01-01T19:25:37.661079200Z"
     }
   ],
   "activity": [
@@ -29,9 +35,9 @@
       "detail": "Review"
     }
   ],
-  "next_comment": 2,
+  "next_comment": 3,
   "next_check": 1,
   "next_accept": 1,
   "created": "2027-01-01T15:54:42.389432500Z",
-  "updated": "2027-01-01T16:09:06.987500400Z"
+  "updated": "2027-01-01T19:25:37.661079200Z"
 }
