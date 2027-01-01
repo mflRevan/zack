@@ -8,16 +8,30 @@
     "improvement",
     "distribution"
   ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nOn main since 9b687ba; the first build through it, 0.1.2-dev.10, went out on the first try.\n\n**Tested**\n\n- A full rehearsal on try/pipeline; the whole run on main; 0.1.2-dev.10 and 0.1.1 downloaded again with all signatures valid; 21 script tests\n\n**Not tested**\n\n- Publishing a tagged release through the new steps (the next release)",
+      "created": "2027-01-01T18:10:32.163346400Z"
+    }
+  ],
   "activity": [
     {
       "ts": "2027-01-01T16:56:33.323794900Z",
       "actor": "claude",
       "kind": "created"
+    },
+    {
+      "ts": "2027-01-01T18:10:32.163346400Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
     }
   ],
-  "next_comment": 1,
+  "next_comment": 2,
   "next_check": 1,
   "next_accept": 1,
   "created": "2027-01-01T16:56:33.323794900Z",
-  "updated": "2027-01-01T16:56:33.323794900Z"
+  "updated": "2027-01-01T18:10:32.163346400Z"
 }
