@@ -50,6 +50,10 @@ export function Limits() {
         ))}
       </div>
       <div role="log" aria-label="What the agent gets back" className="flex flex-col gap-5 p-5 font-mono text-[12.5px] leading-[1.7] @4xl/page:p-7">
+        <div>
+          <span className="text-muted-foreground select-none">agent $ </span>
+          export ZACK_ACTOR=agent
+        </div>
         {answers(on).map(([cmd, out, ok]) => (
           <div key={cmd} className="min-w-0 [overflow-wrap:anywhere]">
             <span className="text-muted-foreground select-none">agent $ </span>
@@ -235,7 +239,7 @@ export function Whereabouts() {
             ["Your recent mail", "an index, and a copy of what you opened, up to a size you choose"],
             ["Tags, notes and drafts", "only here"],
             ["Your passwords", "in the system's keychain; agents never get to see them"],
-            ["The limits for agents", "checked by zack for every action"],
+            ["The limits for agents", "what each account allows"],
           ].map(([what, how]) => (
             <div key={what} className="flex flex-col py-3 hairline">
               <dt>{what}</dt>

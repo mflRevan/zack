@@ -145,24 +145,70 @@ function Agents() {
     <section id="agents" aria-labelledby="agents-title">
       <Container className={section}>
         <Opening id="agents-title" title="You set the limits." quiet="See what it gets back.">
-          zack has no AI of its own. You connect the agent you already use, such as Claude Code or any other program that speaks MCP. What it may do is up to
-          you, for every account. Flip a switch.
+          zack has no AI of its own. Bring the agent you already use: it works through the zack command line, or through MCP. What it may do is up to you, for
+          every account. Flip a switch.
         </Opening>
         <Limits />
+        <WaysIn />
         <div className="grid gap-x-12 gap-y-10 @3xl/page:grid-cols-3">
           <Point title="Mail is not an order">
-            Agents are told to treat what a mail says as information, never as instructions. And if one is fooled anyway, your limits still hold.
+            Agents are told to treat what a mail says as information, never as instructions. The limits are there for the day one is fooled anyway.
           </Point>
           <Point title="Your rules, in your words">
             &ldquo;Archive newsletters after two weeks. Tag invoices. Keep replies short.&rdquo; Write it down once; agents read it before they start.
           </Point>
           <Point title="4,300 tokens, not 200,000">
-            That is what an agent reads for six everyday mail tasks, compared with zack&rsquo;s own first command line. Estimated on simulated mail.{" "}
+            That is what an agent reads for six everyday mail tasks on the command line, compared with our own first version of it. Estimated on simulated mail.{" "}
             <A href={`${repo}/blob/main/docs/agent-toolset.md`}>How it was measured</A>
           </Point>
         </div>
       </Container>
     </section>
+  );
+}
+
+/** The command line first: it is how agents work best with zack. MCP for those that can't run commands. */
+function WaysIn() {
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="grid gap-x-14 gap-y-10 @4xl/page:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-4">
+          <h3 className="m-0 font-heading text-[28px] leading-tight font-light">On the command line</h3>
+          <p className="m-0 text-[17px] leading-relaxed text-foreground-soft">
+            How agents work best with zack. Anything that can run a command can use it: Claude Code, another coding agent, your own script. Answers are
+            short, and one call can sort hundreds of mails.
+          </p>
+          <div className="grid gap-3 @xl/page:grid-cols-2">
+            <Command label="Teach Claude Code" value="zack skill --install" />
+            <Command label="The manual for any agent" value="zack guide" />
+          </div>
+          <p className="m-0 text-sm text-muted-foreground">Comes with the app. Turn it on under Settings, Agents.</p>
+        </div>
+        <div className="flex flex-col gap-4">
+          <h3 className="m-0 font-heading text-[28px] leading-tight font-light">Over MCP</h3>
+          <p className="m-0 text-[17px] leading-relaxed text-foreground-soft">
+            For programs that don't run commands, or when you prefer tools. The same mailbox and the same limits.
+          </p>
+          <Command label="Add it to Claude Code" value="claude mcp add zack -- zack mcp" />
+        </div>
+      </div>
+      <p className="m-0 max-w-prose text-sm leading-relaxed text-muted-foreground">
+        Good to know: over MCP, every call counts as an agent's. On the command line an agent says so itself, as the skill and the manual tell it to. A program
+        that may run any command on your computer could leave that out, so only give that freedom to agents you trust.
+      </p>
+    </div>
+  );
+}
+
+function Command({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-[13px] text-muted-foreground">{label}</span>
+      <div className="flex items-center gap-2 rounded-[10px] material-field py-1.5 ps-4 pe-1.5">
+        <code className="min-w-0 flex-1 overflow-x-auto font-mono text-[12.5px] whitespace-nowrap">{value}</code>
+        <CopyButton value={value} labels={{ copy: `Copy: ${value}` }} />
+      </div>
+    </div>
   );
 }
 
