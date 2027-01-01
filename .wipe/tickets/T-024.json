@@ -10,6 +10,14 @@
     "distribution",
     "security"
   ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "Browser sign-in was removed from zack; it comes back only with sign-in apps the publisher owns, so nobody has to open a console.",
+      "created": "2027-01-01T15:54:41.430031100Z"
+    }
+  ],
   "activity": [
     {
       "ts": "2026-12-16T21:57:18.722686Z",
@@ -22,9 +30,9 @@
       "kind": "edited"
     }
   ],
-  "next_comment": 1,
+  "next_comment": 2,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-16T21:57:18.722686Z",
-  "updated": "2026-12-29T20:38:45.728966700Z"
+  "updated": "2027-01-01T15:54:41.430031100Z"
 }

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "id": "T-044",
+  "uid": "cfc6a2e5b6a1496e",
+  "title": "Website on GitHub Pages",
+  "body": "Part of @T-007.\n\nA public page for zack in `web/site`, built with zon/ui in the Titanium look, published by a workflow.\n\n- [ ] Live on GitHub Pages\n- [x] Downloads lead to the latest release, without hand edits\n- [x] Samples with made-up mail only\n- [x] Works with a custom domain without code changes",
+  "labels": [
+    "feature",
+    "distribution"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nLive at https://mflrevan.github.io/zack/ (commit 861c52c): `web/site`, published by `.github/workflows/website.yml` on changes and after each release.\n\n**Tested**\n\n- Production build under /zack/, both themes, phone and desktop width, all sample interactions, download links answer 200, live page loads\n\n**Not tested**\n\n- The rebuild after a tagged release (needs the next release); a custom domain",
+      "created": "2027-01-01T16:09:05.957868800Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2027-01-01T15:54:41.900867600Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2027-01-01T16:09:05.957868800Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2027-01-01T15:54:41.900867600Z",
+  "updated": "2027-01-01T16:09:05.957868800Z"
+}

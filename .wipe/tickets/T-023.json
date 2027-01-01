@@ -10,6 +10,12 @@
     "security",
     "onboarding"
   ],
+  "relations": [
+    {
+      "kind": "blocked-by",
+      "target": "T-024"
+    }
+  ],
   "comments": [
     {
       "id": "c-1",
@@ -28,6 +34,12 @@
       "author": "claude",
       "body": "Stays here until one real sign-in worked.",
       "created": "2026-12-31T00:45:43.871060100Z"
+    },
+    {
+      "id": "c-4",
+      "author": "claude",
+      "body": "Removed on the user's decision (2027-01-01): every user would have had to register a sign-in app in the provider's console first. zack connects accounts with app passwords for now. The code is in the history up to v0.1.1 if @T-024 is taken up. Microsoft accounts can't be connected until then; the app, CLI and skill say so.",
+      "created": "2027-01-01T15:54:40.947060Z"
     }
   ],
   "activity": [
@@ -41,11 +53,23 @@
       "actor": "claude",
       "kind": "moved",
       "detail": "Review"
+    },
+    {
+      "ts": "2027-01-01T15:54:40.947060Z",
+      "actor": "claude",
+      "kind": "blocked-by",
+      "detail": "T-024"
+    },
+    {
+      "ts": "2027-01-01T15:54:40.947060Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Backlog"
     }
   ],
-  "next_comment": 4,
+  "next_comment": 5,
   "next_check": 1,
   "next_accept": 1,
   "created": "2026-12-16T21:40:07.727131800Z",
-  "updated": "2026-12-31T00:45:43.871060100Z"
+  "updated": "2027-01-01T15:54:40.947060Z"
 }

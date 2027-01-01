@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "id": "T-045",
+  "uid": "fba222a7676c4cb4",
+  "title": "Releases can contain a test build",
+  "body": "Part of @T-007.\n\nv0.1.1 also holds `zack_98.0.0_x86_64-unknown-linux-gnu.AppImage`, a build from the update checks: publishing took every artifact of the run. The updater never points at it.\n\n- [x] Publishing takes only what the release job built, and refuses files of another version\n- [ ] The stray file is gone from v0.1.1",
+  "labels": [
+    "bug",
+    "distribution"
+  ],
+  "comments": [
+    {
+      "id": "c-1",
+      "author": "claude",
+      "body": "**Submitted for review**\n\nFixed in 7b91edb; the stray file was deleted from v0.1.1 with the owner's approval.\n\n**Tested**\n\n- Unit test: publishing refuses a file of another version; asset list of v0.1.1 checked after the deletion\n\n**Not tested**\n\n- A stable release through the new workflow",
+      "created": "2027-01-01T16:09:06.987500400Z"
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2027-01-01T15:54:42.389432500Z",
+      "actor": "claude",
+      "kind": "created"
+    },
+    {
+      "ts": "2027-01-01T16:09:06.987500400Z",
+      "actor": "claude",
+      "kind": "moved",
+      "detail": "Review"
+    }
+  ],
+  "next_comment": 2,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2027-01-01T15:54:42.389432500Z",
+  "updated": "2027-01-01T16:09:06.987500400Z"
+}
