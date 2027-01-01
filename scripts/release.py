@@ -131,6 +131,9 @@ def publish(channel, version, commit, dist):
     latest = dist / "latest.json"
     latest.write_text(json.dumps(manifest(channel, version, dist, notes, now), indent=2), encoding="utf-8")
     files = [str(f) for f in sorted(dist.iterdir()) if not f.name.endswith(".part.json") and f != latest]
+    strangers = [f.name for f in map(Path, files) if not f.name.startswith(f"zack_{version}_")]
+    if strangers:
+        sys.exit(f"not part of {version}: {', '.join(strangers)}")
 
     if channel == "stable":
         # A draft until everything is up: `releases/latest` changes in one step.

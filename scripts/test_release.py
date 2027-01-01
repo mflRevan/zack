@@ -111,6 +111,12 @@ class Publish(Files):
         with self.assertRaises(SystemExit):
             self.publish("stable", "0.2.0", exists=True)
 
+    def test_a_file_of_another_build_is_never_published(self):
+        (self.root / "dist").mkdir()
+        (self.root / "dist" / "zack_98.0.0_x86_64-unknown-linux-gnu.AppImage").write_bytes(b"test build")
+        with self.assertRaises(SystemExit):
+            self.publish("stable", "0.2.0")
+
 
 class Cleanup(unittest.TestCase):
     def test_keeps_this_build_and_the_one_before(self):

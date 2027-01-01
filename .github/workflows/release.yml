@@ -9,6 +9,8 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    # The website has its own workflow; the app's users don't need an update for it. (Tags always run.)
+    paths-ignore: ["web/site/**", ".github/workflows/website.yml"]
 
 permissions:
   contents: read
@@ -81,7 +83,7 @@ jobs:
         shell: bash
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.target }}
+          name: release-${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
           retention-days: 7
@@ -100,6 +102,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          # Only what `build` made: the checks leave a test build in the same run.
+          pattern: release-*
           merge-multiple: true
       - run: >
           python3 scripts/release.py publish --channel ${{ needs.plan.outputs.channel }}
