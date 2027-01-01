@@ -1,9 +1,13 @@
 import base64
 import hashlib
+import io
 import json
+import re
 import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -31,6 +35,27 @@ class Plan(unittest.TestCase):
 
     def test_the_workspace_version_is_plain(self):
         self.assertRegex(release.workspace_version(), r"^\d+\.\d+\.\d+$")
+
+
+class PlanOutput(unittest.TestCase):
+    """GitHub reads what `plan` prints, line by line, as name=value, and stops at anything else."""
+
+    def test_every_kind_of_ref(self):
+        version = release.workspace_version()
+
+        def run(cmd, **kwargs):
+            out = json.dumps({"workflow_runs": []}) if cmd[:2] == ["gh", "api"] else ""
+            return subprocess.CompletedProcess(cmd, 1 if cmd[:3] == ["gh", "release", "view"] else 0, out, "")
+
+        for ref in (f"refs/tags/v{version}", "refs/heads/main", "refs/heads/try/x"):
+            out = io.StringIO()
+            argv = ["release.py", "plan", "--ref", ref, "--run", "7", "--has-key", "true"]
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(release.subprocess, "run", run):
+                with mock.patch.object(release.subprocess, "check_output", lambda *a, **k: "abc\n"), redirect_stdout(out):
+                    release.main()
+            lines = out.getvalue().splitlines()
+            self.assertTrue(all(re.fullmatch(r"\w+=\S+", x) for x in lines), lines)
+            self.assertIn("channel", {x.split("=")[0] for x in lines})
 
 
 class Checked(unittest.TestCase):

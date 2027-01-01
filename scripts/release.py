@@ -199,7 +199,8 @@ def outdated(assets, keep):
 
 
 def gh(*args, check=True):
-    print("+ gh", *args, flush=True)
+    # Not to stdout: what `plan` prints there becomes the workflow's outputs.
+    print("+ gh", *args, file=sys.stderr, flush=True)
     return subprocess.run(["gh", *args, "-R", REPO], check=check, text=True, capture_output=not check)
 
 
