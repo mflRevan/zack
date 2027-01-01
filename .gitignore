@@ -4,6 +4,8 @@
 .env
 /web/node_modules
 /web/dist
+/web/site/dist
+/web/site/release.json
 # The wipe board lives on the `wipe` branch; this is its working copy.
 /.wipe/
 

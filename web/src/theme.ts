@@ -20,3 +20,6 @@ export function metal(settings: Partial<Settings>, shape: Partial<Shape> = {}): 
 
 /** The default look's theme ("Graphite"): zon's greys at zon's own (roomier) density. */
 export const preset = metal({ tint: 0.002, tintHue: 250 }, { controlHeight: 38, corners: 1 });
+
+/** The "Titanium" look's theme; also the website's (web/site). */
+export const titanium = metal({ tint: 0.006, tintHue: 75, accent: 0.18, accentHue: 75, ground: 0.2 }, { controlHeight: 42, corners: 1 });

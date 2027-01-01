@@ -5,7 +5,7 @@
 
 import { type Design, createDesign, defineDesign } from "@zonsh/ui";
 import type { ThemePreset } from "@zonsh/ui/theme";
-import { metal, preset as graphitePreset } from "./theme";
+import { metal, preset as graphitePreset, titanium } from "./theme";
 
 /** A tone as OKLCH hue and chroma; lightness is set per scheme in looks.css. */
 export interface Tone {
@@ -229,7 +229,7 @@ export const looks: Look[] = [
     id: "titanium",
     name: "Titanium",
     description: "Warm titanium greys, a champagne-gold backlight and generous spacing.",
-    preset: metal({ tint: 0.006, tintHue: 75, accent: 0.18, accentHue: 75, ground: 0.2 }, { controlHeight: 42, corners: 1 }),
+    preset: titanium,
     design: "zon",
     layout: { ...roomy, header: 60, sidebar: 17.5, row: 88, rowPx: 20, readerMax: 880, readerPx: 44 },
     a: { h: 78, c: 0.05 },

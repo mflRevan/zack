@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "tsc --noEmit && oxlint src",
+    "check": "tsc --noEmit && oxlint src site/src",
     "test": "node --test test/*.test.ts",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "site": "vite --config site/vite.config.ts",
+    "site:build": "vite build --config site/vite.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

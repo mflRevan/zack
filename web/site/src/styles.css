@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@import "@zonsh/ui/styles.css";
+@import "@fontsource-variable/geist";
+@import "../../src/looks.css";
+
+:root {
+  --font-body: "Geist Variable", "Licht Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  /* Anchors land below the sticky header. */
+  scroll-padding-top: 5.5rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* The look's light from above, over the opening view. The header lies over it, so it starts higher. */
+.ambient {
+  --ambient-k: 7%;
+  margin-top: -6rem;
+  padding-top: 6rem;
+  background: radial-gradient(70rem 34rem at 30% 0%, color-mix(in oklab, var(--look-a) var(--ambient-k), transparent), transparent 70%);
+}
+
+.dark .ambient {
+  --ambient-k: 13%;
+}
+
+/* The sample window: one object with a lit lower edge, the light the app's own controls have. */
+.window {
+  background: color-mix(in oklab, var(--background) 94%, var(--look-a));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 0 0 1px color-mix(in oklab, var(--foreground) 9%, transparent),
+    0 1px 0 0 color-mix(in oklab, var(--lit-tone) 60%, transparent),
+    0 40px 80px -48px rgb(0 0 0 / 0.55);
+}
+
+/* The name across the page's foot, in brushed metal. */
+.metal stop:nth-child(1),
+.metal stop:nth-child(3) {
+  stop-color: color-mix(in oklab, var(--foreground) 34%, var(--background));
+}
+.metal stop:nth-child(2) {
+  stop-color: color-mix(in oklab, var(--foreground) 88%, var(--look-a));
+}
+.metal stop:nth-child(4) {
+  stop-color: color-mix(in oklab, var(--foreground) 16%, var(--background));
+}
+
+/* The open conversation, lit from its leading edge as in the app (looks.css, .z-row). */
+.row-lit {
+  background:
+    linear-gradient(90deg, color-mix(in oklab, var(--look-a) 14%, transparent), transparent 75%),
+    color-mix(in oklab, var(--foreground) 5.5%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in oklab, var(--look-a) 67%, transparent);
+}

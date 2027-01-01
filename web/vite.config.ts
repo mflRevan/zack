@@ -7,8 +7,8 @@ import { preset } from "./src/theme.ts";
 
 // licht-icons builds each icon with a factory call at module level; without a PURE annotation
 // the bundler keeps all of them. Mark the calls pure so only the icons we import ship.
-// (Worth fixing upstream in licht-icons.)
-const lichtIconsPure: Plugin = {
+// (Worth fixing upstream in licht-icons.) The website's config uses it, too.
+export const lichtIconsPure: Plugin = {
   name: "licht-icons-pure",
   transform(code, id) {
     if (/licht-icons[\\/]react\.js$/.test(id)) return code.replaceAll(" = make(", " = /*#__PURE__*/ make(");
