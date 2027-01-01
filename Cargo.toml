@@ -69,6 +69,6 @@ opt-level = 2
 debug = "line-tables-only"
 
 [profile.release]
-lto = "thin"
-codegen-units = 1
+# No cross-crate optimising (`lto`) and the usual number of code units: releases build in a fraction
+# of the time, and zack waits for the network and SQLite, not for its own code.
 strip = "symbols"

@@ -93,6 +93,22 @@ def workspace_version():
     return found[1] if found else sys.exit("no version in [workspace.package] of Cargo.toml")
 
 
+def checked(commit):
+    """Whether every check of this commit passed on main already. Anything unclear is a no."""
+    api = lambda path: subprocess.run(["gh", "api", f"repos/{REPO}/actions/{path}"], capture_output=True, text=True)
+    runs = api(f"workflows/release.yml/runs?head_sha={commit}&branch=main&event=push")
+    for run in json.loads(runs.stdout)["workflow_runs"] if runs.returncode == 0 else []:
+        jobs = api(f"runs/{run['id']}/jobs?per_page=100")
+        if jobs.returncode == 0 and all_passed(json.loads(jobs.stdout)["jobs"]):
+            return True
+    return False
+
+
+def all_passed(jobs):
+    results = [j["conclusion"] for j in jobs if j["name"].startswith("checks / ")]
+    return bool(results) and all(r == "success" for r in results)
+
+
 def releasable(tag):
     """Stop a release that would go wrong at the end, or confuse people, before anything is built."""
     version = tag.removeprefix("v")
@@ -376,6 +392,8 @@ def main():
     if a.cmd == "plan":
         if a.ref.startswith("refs/tags/"):
             releasable(a.ref.removeprefix("refs/tags/"))
+            commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd=ROOT).strip()
+            print(f"checked={str(checked(commit)).lower()}")
         for k, v in plan(a.ref, a.run, a.has_key == "true").items():
             print(f"{k}={v}")
     elif a.cmd == "collect":

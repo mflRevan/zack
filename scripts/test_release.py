@@ -33,6 +33,18 @@ class Plan(unittest.TestCase):
         self.assertRegex(release.workspace_version(), r"^\d+\.\d+\.\d+$")
 
 
+class Checked(unittest.TestCase):
+    """A release skips its checks only when the same commit passed every one of them."""
+
+    def test_only_a_full_pass_counts(self):
+        job = lambda name, conclusion: {"name": name, "conclusion": conclusion}
+        good = [job("plan", "success"), job("checks / web", "success"), job("checks / app (x)", "success"), job("build (x)", None)]
+        self.assertTrue(release.all_passed(good))
+        for bad in ("failure", "cancelled", "skipped", None):
+            self.assertFalse(release.all_passed([*good, job("checks / update (x)", bad)]), bad)
+        self.assertFalse(release.all_passed([job("plan", "success")]), "no checks is not a pass")
+
+
 class Files(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
