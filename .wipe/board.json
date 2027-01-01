@@ -48,7 +48,9 @@
     {
       "id": "in-progress",
       "name": "In Progress",
-      "cards": []
+      "cards": [
+        "T-046"
+      ]
     },
     {
       "id": "review",
@@ -107,7 +109,7 @@
       ]
     }
   ],
-  "next_ticket": 70,
+  "next_ticket": 71,
   "ids": "hex",
   "next_thread": 1,
   "forum": "posts",

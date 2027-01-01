@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "T-046",
+  "uid": "297859ab30984135",
+  "title": "Releases without surprises",
+  "body": "Part of @T-007.\n\nEvery hiccup so far came from tools that changed under us, checks that raced, files nobody vetted, or nothing looking at the result.\n\n- [x] Fixed versions: Rust, actions (by commit), the Tauri tool\n- [x] Time limits and retries for downloads (one package server once cost 26 minutes)\n- [x] try/<name> rehearses the whole release and publishes nothing\n- [x] Exactly a version's files, signed, whole; repeatable; not interrupted by a newer push\n- [x] What is public is downloaded and verified after publishing\n- [x] Release pages from CHANGELOG.md\n- [ ] Seen working on main",
+  "labels": [
+    "improvement",
+    "distribution"
+  ],
+  "activity": [
+    {
+      "ts": "2027-01-01T16:56:33.323794900Z",
+      "actor": "claude",
+      "kind": "created"
+    }
+  ],
+  "next_comment": 1,
+  "next_check": 1,
+  "next_accept": 1,
+  "created": "2027-01-01T16:56:33.323794900Z",
+  "updated": "2027-01-01T16:56:33.323794900Z"
+}
