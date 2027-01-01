@@ -1,0 +1,10 @@
+# The actions are pinned to exact commits; this proposes new ones once a month, in one pull request.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/setup"]
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

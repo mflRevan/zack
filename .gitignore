@@ -25,3 +25,6 @@
 # Desktop app: the bundled CLI (copied in by scripts/build_app.py) and generated schemas.
 /app/binaries
 /app/gen
+
+# Python leftovers
+__pycache__/

@@ -1,10 +1,8 @@
+# Every check there is: for pull requests, and as the first part of every release and of its
+# rehearsal on a branch `try/<name>` (release.yml). It publishes nothing.
 name: ci
 on:
   pull_request:
-  # Trying something out before it goes to main: checks only, nothing is published.
-  push:
-    branches: ["try/**"]
-  # Pushes to main are checked by release.yml, which calls this and then builds the dev channel.
   workflow_call:
 
 permissions:
@@ -13,23 +11,55 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
 
 jobs:
+  scripts:
+    name: scripts and workflows
+    # The oldest Python the release scripts run on.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 -m unittest discover -s scripts -p "test_*.py"
+      - name: Lint the workflows
+        env:
+          VERSION: 1.7.12
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz" | sha256sum --check
+          tar -xzf actionlint.tar.gz actionlint
+          ./actionlint -color
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          web: true
+      - run: pnpm --dir web check
+      - run: pnpm --dir web test
+      - run: pnpm --dir web build
+      - run: pnpm --dir web site:build
+
   check:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
         with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+          rust: true
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --exclude zack-app --all-targets -- -D warnings
-      - run: cargo test --workspace --exclude zack-app
+      - run: cargo clippy --locked --workspace --exclude zack-app --all-targets -- -D warnings
+      - run: cargo test --locked --workspace --exclude zack-app
 
   app:
     strategy:
@@ -37,16 +67,15 @@ jobs:
       matrix:
         os: [ubuntu-22.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
         with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      - if: runner.os == 'Linux'
-        run: bash scripts/linux_deps.sh
-      - run: cargo clippy -p zack-app --all-targets -- -D warnings
-      - run: cargo test -p zack-app
+          rust: true
+          linux: true
+      - run: cargo clippy --locked -p zack-app --all-targets -- -D warnings
+      - run: cargo test --locked -p zack-app
 
   # The installed app updates itself, refuses a tampered download, and goes back to stable.
   update:
@@ -58,31 +87,25 @@ jobs:
           - { os: ubuntu-22.04, bundle: appimage, target: x86_64-unknown-linux-gnu }
           - { os: macos-latest, bundle: app, target: aarch64-apple-darwin }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     env:
       APPIMAGE_EXTRACT_AND_RUN: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
         with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-      - if: runner.os == 'Linux'
-        run: bash scripts/linux_deps.sh
-      - run: pnpm --dir web install --frozen-lockfile
+          rust: true
+          web: true
+          linux: true
       - run: pnpm --dir web build
       - name: Build two versions with a key of their own
+        id: build
         shell: bash
         run: |
-          set -e
-          npx --yes @tauri-apps/cli@2.13.1 signer generate --ci -w "$RUNNER_TEMP/test.key" -p test > /dev/null
-          export TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/test.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=test
-          export ZACK_UPDATE_PUBKEY="$(cat "$RUNNER_TEMP/test.key.pub")"
+          pnpm --dir web exec tauri signer generate --ci -w "$RUNNER_TEMP/test.key" -p test > /dev/null
+          TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/test.key")"
+          ZACK_UPDATE_PUBKEY="$(cat "$RUNNER_TEMP/test.key.pub")"
+          export TAURI_SIGNING_PRIVATE_KEY ZACK_UPDATE_PUBKEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD=test
           # Numbers no release has, so a test build is never mistaken for one.
           for v in 98.0.0 98.0.1-dev.1; do
             python scripts/build_app.py --debug --skip-web --bundles ${{ matrix.bundle }} --target ${{ matrix.target }} --version $v --out builds
@@ -90,41 +113,7 @@ jobs:
       # The last one built: the bundler clears its folder between AppImages.
       - run: python scripts/smoke_app.py --debug --target ${{ matrix.target }} --version 98.0.1-dev.1
       - run: python scripts/update_check.py --old builds/98.0.0 --new builds/98.0.1-dev.1
+      # Also when updating failed: the two find different things.
       - name: From the last release through updating, login, PATH, uninstalling and back
-        if: always()
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python scripts/lifecycle_check.py --new builds/98.0.0 --version 98.0.0
-      # To try a build by hand on a system CI doesn't have.
-      - uses: actions/upload-artifact@v4
-        if: always() && matrix.bundle == 'appimage'
-        with:
-          name: test-appimage
-          path: builds/98.0.0/*.AppImage
-          retention-days: 3
-
-  web:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - run: pnpm test
-      - run: pnpm build
-      - run: pnpm site:build
-
-  scripts:
-    # The oldest Python the release scripts run on.
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 -m unittest discover -s scripts -p "test_*.py"

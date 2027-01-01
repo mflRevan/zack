@@ -3,15 +3,25 @@
     release.py plan     --ref refs/tags/v0.2.0 --run 57 --has-key true
     release.py collect  --target x86_64-pc-windows-msvc --version 0.2.0 --out dist
     release.py publish  --channel stable --version 0.2.0 --commit SHA --dist dist
+    release.py check    --channel stable [--version 0.2.0]
+
+`check` downloads what is public and verifies it; anyone can run it. To prepare a release:
+
+    release.py bump 0.2.0      # version, lock file, and the changelog's heading
 """
 
 import argparse
+import base64
 import datetime
+import hashlib
 import json
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,12 +48,61 @@ TARGETS = {
 }
 
 
+# What the release page tells people to download.
+INSTALL = [
+    ("Windows", "zack_{v}_windows_x64-setup.exe", ""),
+    ("macOS (Intel and Apple silicon)", "zack_{v}_macos_universal.dmg", ""),
+    ("Linux", "zack_{v}_linux_x86_64.AppImage", " (make it executable, then run it)"),
+]
+
+
+def files_of(version):
+    """Exactly the files a release holds, besides latest.json."""
+    names = [t["update"][1] for t in TARGETS.values()] + [n for t in TARGETS.values() for _, n in t["install"]]
+    return sorted(n.format(v=version) for n in names)
+
+
+def changes(version):
+    """A version's section of CHANGELOG.md (or "Unreleased")."""
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    found = re.search(rf"^## {re.escape(version)}(?: \([^)\n]*\))?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    return found[1].strip() if found else ""
+
+
+def release_notes(version):
+    table = "\n".join(f"| {system} | `{name.format(v=version)}`{hint} |" for system, name, hint in INSTALL)
+    return f"""{changes(version)}
+
+## Install
+
+| System | File |
+| --- | --- |
+{table}
+
+Installed already? Settings, About, "Update now".
+
+Not signed with a Windows or Apple certificate yet: "More info", "Run anyway" on Windows; System Settings, Privacy & Security, "Open Anyway" on macOS.
+"""
+
+
 def workspace_version():
     # Read by hand: the oldest build machine's Python (3.10) has no TOML parser.
     text = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
     section = re.search(r"^\[workspace\.package\]$(.*?)(?=^\[|\Z)", text, re.M | re.S)
     found = section and re.search(r'^version\s*=\s*"([^"]+)"', section[1], re.M)
     return found[1] if found else sys.exit("no version in [workspace.package] of Cargo.toml")
+
+
+def releasable(tag):
+    """Stop a release that would go wrong at the end, or confuse people, before anything is built."""
+    version = tag.removeprefix("v")
+    if not changes(version):
+        sys.exit(f"CHANGELOG.md has no section for {version}: `release.py bump {version}` makes it")
+    on_main = subprocess.run(["git", "merge-base", "--is-ancestor", "HEAD", "origin/main"], cwd=ROOT)
+    if on_main.returncode:
+        sys.exit(f"{tag} isn't on main")
+    if public_release(tag):
+        sys.exit(f"{tag} is published already; releases never change. Raise the version instead.")
 
 
 def plan(ref, run, has_key, version=None, pubkey=None):
@@ -62,6 +121,8 @@ def plan(ref, run, has_key, version=None, pubkey=None):
         return {"channel": "stable", "version": version, "ready": "true"}
     # Builds of main come after the current version and before the next one.
     major, minor, patch = map(int, version.split("."))
+    if ref.startswith("refs/heads/try/"):
+        return {"channel": "trial", "version": f"{major}.{minor}.{patch + 1}-dev.{run}", "ready": "true"}
     if not ready:
         print("::warning::No update key yet, so the dev channel isn't published.", file=sys.stderr)
     return {"channel": "dev", "version": f"{major}.{minor}.{patch + 1}-dev.{run}", "ready": str(ready).lower()}
@@ -107,16 +168,17 @@ def manifest(channel, version, dist, notes, now):
     return {"version": version, "notes": notes, "pub_date": now, "platforms": platforms}
 
 
+def dev_version(name):
+    m = re.search(r"_(\d+)\.(\d+)\.(\d+)-dev\.(\d+)_", name)
+    return tuple(map(int, m.groups())) if m else None
+
+
 def outdated(assets, keep):
-    """Files of older dev builds to delete: all but this build's and the one before, which an app
-    that read the old manifest may still be downloading."""
-    versions = {}
-    for a in assets:
-        m = re.search(r"_(\d+\.\d+\.\d+-dev\.\d+)_", a)
-        if m:
-            versions.setdefault(m[1], []).append(a)
-    order = sorted((v for v in versions if v != keep), key=lambda v: [int(n) for n in re.findall(r"\d+", v)])
-    return sorted(a for v in order[:-1] for a in versions[v])
+    """What doesn't belong in the dev release (anymore): everything but the manifest, this build's
+    files and those of the build before, which an app that read the old manifest may be loading."""
+    this = dev_version(f"_{keep}_")
+    before = max((v for v in map(dev_version, assets) if v and v < this), default=None)
+    return sorted(a for a in assets if a != "latest.json" and dev_version(a) not in (this, before))
 
 
 def gh(*args, check=True):
@@ -124,37 +186,84 @@ def gh(*args, check=True):
     return subprocess.run(["gh", *args, "-R", REPO], check=check, text=True, capture_output=not check)
 
 
+def view(tag):
+    """A release as GitHub has it, or None."""
+    r = gh("release", "view", tag, "--json", "isDraft,assets", check=False)
+    return json.loads(r.stdout) if r.returncode == 0 else None
+
+
+def public_release(tag):
+    r = view(tag)
+    return bool(r) and not r["isDraft"]
+
+
+def upload(tag, files):
+    """Upload, as often as it takes: replacing what an interrupted upload left is harmless."""
+    for attempt in range(1, 4):
+        if gh("release", "upload", tag, "--clobber", *map(str, files), check=False).returncode == 0:
+            return
+        print(f"upload failed (attempt {attempt})", flush=True)
+        time.sleep(attempt * 10)
+    sys.exit(f"couldn't upload to {tag}")
+
+
+def uploaded(tag, files):
+    """Every file arrived whole. The sizes are GitHub's own count."""
+    there = {a["name"]: a["size"] for a in view(tag)["assets"]}
+    wrong = [f.name for f in files if there.get(f.name) != f.stat().st_size]
+    if wrong:
+        sys.exit(f"not uploaded properly: {', '.join(wrong)}")
+    return set(there)
+
+
 def publish(channel, version, commit, dist):
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     subject = subprocess.check_output(["git", "log", "-1", "--format=%s", commit], text=True, cwd=ROOT).strip()
     notes = subject if channel == "dev" else f"What's new: https://github.com/{REPO}/releases/tag/v{version}"
+    content = manifest(channel, version, dist, notes, now)
+    files = [f for f in sorted(dist.iterdir()) if not f.name.endswith(".part.json") and f.name != "latest.json"]
+    if [f.name for f in files] != files_of(version):
+        sys.exit(f"expected {files_of(version)}, got {[f.name for f in files]}")
+    if channel == "trial":
+        print(f"{version} would be published now, with {', '.join(f.name for f in files)}")
+        return
+    for p in content["platforms"].values():
+        name = p["url"].rsplit("/", 1)[1]
+        if not signed((dist / name).read_bytes(), p["signature"]):
+            sys.exit(f"{name} isn't signed with the key in app/updater.pub: no installed app would accept it")
     latest = dist / "latest.json"
-    latest.write_text(json.dumps(manifest(channel, version, dist, notes, now), indent=2), encoding="utf-8")
-    files = [str(f) for f in sorted(dist.iterdir()) if not f.name.endswith(".part.json") and f != latest]
-    strangers = [f.name for f in map(Path, files) if not f.name.startswith(f"zack_{version}_")]
-    if strangers:
-        sys.exit(f"not part of {version}: {', '.join(strangers)}")
+    latest.write_text(json.dumps(content, indent=2), encoding="utf-8")
 
     if channel == "stable":
-        # A draft until everything is up: `releases/latest` changes in one step.
+        # A draft until everything is up and checked: `releases/latest` changes in one step.
         tag = f"v{version}"
-        if gh("release", "view", tag, check=False).returncode == 0:
+        there = view(tag)
+        if there and not there["isDraft"]:
             sys.exit(f"{tag} is published already; releases never change. Raise the version instead.")
-        gh("release", "create", tag, "--draft", "--verify-tag", "--title", f"zack {version}", "--generate-notes")
-        gh("release", "upload", tag, *files, str(latest))
+        if there:
+            gh("release", "delete", tag, "--yes")  # what an interrupted attempt left; the tag stays
+        gh("release", "create", tag, "--draft", "--verify-tag", "--title", f"zack {version}", "--notes", release_notes(version))
+        upload(tag, [*files, latest])
+        uploaded(tag, [*files, latest])
         gh("release", "edit", tag, "--draft=false", "--latest")
         return
+    there = view("dev")
+    newest = max((v for v in (dev_version(a["name"]) for a in (there or {"assets": []})["assets"]) if v), default=None)
+    if newest and newest > dev_version(f"_{version}_"):
+        print(f"::notice::a newer build is out already, {version} isn't published")
+        return
     about = f"The latest state of `main` ({commit[:7]}: {subject}). For the app's Development channel; less tested than a release."
-    if gh("release", "view", "dev", check=False).returncode != 0:
+    if changes("Unreleased"):
+        about += f"\n\n## Since the last release\n\n{changes('Unreleased')}"
+    if not there:
         gh("release", "create", "dev", "--prerelease", "--target", commit, "--title", "Development build", "--notes", about)
     # New files first, then the manifest that points at them, then the leftovers.
-    gh("release", "upload", "dev", "--clobber", *files)
-    gh("release", "upload", "dev", "--clobber", str(latest))
+    upload("dev", files)
+    uploaded("dev", files)
+    upload("dev", [latest])
     tag_dev(commit)
     gh("release", "edit", "dev", "--prerelease", "--title", f"Development build {version}", "--notes", about)
-    listed = gh("release", "view", "dev", "--json", "assets", check=False)
-    names = [a["name"] for a in json.loads(listed.stdout)["assets"]]
-    for name in outdated(names, version):
+    for name in outdated(uploaded("dev", [*files, latest]), version):
         gh("release", "delete-asset", "dev", name, "--yes")
 
 
@@ -165,6 +274,81 @@ def tag_dev(commit):
         check=True,
         stdout=subprocess.DEVNULL,
     )
+
+
+def signed(data, signature, pubkey=None):
+    """Whether `data` carries a valid signature (minisign, as Tauri makes and checks them)."""
+    pubkey = pubkey or (ROOT / "app/updater.pub").read_text().strip()
+    lines = lambda b64: base64.b64decode(b64).decode().splitlines()
+    key = base64.b64decode(lines(pubkey)[1])
+    sig_lines = lines(signature)
+    sig = base64.b64decode(sig_lines[1])
+    if sig[:2] != b"ED" or sig[2:10] != key[2:10]:
+        return False  # another kind of signature, or another key's
+    comment = sig_lines[2].removeprefix("trusted comment: ").encode()
+    return ed25519(key[10:], hashlib.blake2b(data).digest(), sig[10:]) and ed25519(
+        key[10:], sig[10:] + comment, base64.b64decode(sig_lines[3])
+    )
+
+
+def ed25519(key, message, signature):
+    with tempfile.TemporaryDirectory() as d:
+        names = {"key": bytes.fromhex("302a300506032b6570032100") + key, "message": message, "signature": signature}
+        for name, content in names.items():
+            (Path(d) / name).write_bytes(content)
+        cmd = "openssl pkeyutl -verify -pubin -keyform DER -inkey key -rawin -in message -sigfile signature"
+        return subprocess.run(cmd.split(), cwd=d, capture_output=True).returncode == 0
+
+
+def fetch(url):
+    for attempt in range(1, 6):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r:
+                return r.read()
+        except OSError as e:
+            if attempt == 5:
+                sys.exit(f"{url}: {e}")
+            time.sleep(attempt * 5)
+
+
+def check(channel, version=None, wait=12):
+    """Download a channel the way apps and people do, and verify every file."""
+    base = f"https://github.com/{REPO}/releases/" + ("latest/download" if channel == "stable" else "download/dev")
+    for attempt in range(wait):
+        latest = json.loads(fetch(f"{base}/latest.json"))
+        if version in (None, latest["version"]):
+            break
+        time.sleep(10)  # GitHub's caches
+    else:
+        sys.exit(f"{channel} says {latest['version']}, not {version}")
+    version = latest["version"]
+    loaded = {n: fetch(f"{base}/{n}") for n in files_of(version)}
+    for platform, p in latest["platforms"].items():
+        name = p["url"].rsplit("/", 1)[1]
+        data = loaded.get(name) if name in loaded else fetch(p["url"])
+        if not signed(data, p["signature"]):
+            sys.exit(f"{platform}: the signature of {name} is wrong")
+        print(f"ok    {platform}: {name}, {len(data) / 1e6:.0f} MB, signed")
+    print(f"ok    {channel} is {version}, with {len(loaded)} files")
+
+
+def bump(version, today=None):
+    """Make the workspace this version, and the changelog's "Unreleased" its section."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        sys.exit("a version is x.y.z")
+    if not changes("Unreleased"):
+        sys.exit('write what changed under "## Unreleased" in CHANGELOG.md first')
+    old = workspace_version()
+    if tuple(map(int, version.split("."))) <= tuple(map(int, old.split("."))):
+        sys.exit(f"{version} isn't after {old}")
+    cargo, log = ROOT / "Cargo.toml", ROOT / "CHANGELOG.md"
+    text = cargo.read_text(encoding="utf-8")
+    cargo.write_text(text.replace(f'version = "{old}"', f'version = "{version}"', 1), encoding="utf-8", newline="\n")
+    day = today or datetime.date.today().isoformat()
+    text = log.read_text(encoding="utf-8").replace("## Unreleased\n", f"## Unreleased\n\n## {version} ({day})\n", 1)
+    log.write_text(text, encoding="utf-8", newline="\n")
+    subprocess.run(["cargo", "metadata", "--format-version", "1", "--offline"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    print(f"{version} is prepared. Commit it, push, and when main is green:\n  git tag v{version} && git push origin v{version}")
 
 
 def main():
@@ -179,16 +363,27 @@ def main():
     c.add_argument("--version", required=True)
     c.add_argument("--out", type=Path, required=True)
     c = sub.add_parser("publish")
-    c.add_argument("--channel", choices=["stable", "dev"], required=True)
+    c.add_argument("--channel", choices=["stable", "dev", "trial"], required=True)
     c.add_argument("--version", required=True)
     c.add_argument("--commit", required=True)
     c.add_argument("--dist", type=Path, required=True)
+    c = sub.add_parser("check")
+    c.add_argument("--channel", choices=["stable", "dev"], required=True)
+    c.add_argument("--version")
+    c = sub.add_parser("bump")
+    c.add_argument("version")
     a = p.parse_args()
     if a.cmd == "plan":
+        if a.ref.startswith("refs/tags/"):
+            releasable(a.ref.removeprefix("refs/tags/"))
         for k, v in plan(a.ref, a.run, a.has_key == "true").items():
             print(f"{k}={v}")
     elif a.cmd == "collect":
         collect(a.target, a.version, a.out)
+    elif a.cmd == "check":
+        check(a.channel, a.version)
+    elif a.cmd == "bump":
+        bump(a.version)
     else:
         publish(a.channel, a.version, a.commit, a.dist)
 

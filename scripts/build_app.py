@@ -17,7 +17,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TAURI_CLI = "@tauri-apps/cli@2.13.1"
+# Installed with the web packages, so its version and contents are in the lock file.
+TAURI_CLI = ROOT / "web/node_modules/@tauri-apps/cli/tauri.js"
 
 
 def run(*cmd, **kw):
@@ -73,14 +74,20 @@ def main():
         # Tauri checks that the key pair matches; the app reads the public key from app/build.rs.
         pub = env.get("ZACK_UPDATE_PUBKEY") or (ROOT / "app/updater.pub").read_text(encoding="utf-8")
         config["plugins"] = {"updater": {"pubkey": pub.strip()}}
-    cmd = ["npx", "--yes", TAURI_CLI, "build", "--target", target, "--config", json.dumps(config)]
+    cmd = ["node", TAURI_CLI, "build", "--target", target, "--config", json.dumps(config)]
     if a.debug:
         cmd.append("--debug")
     if a.bundles:
         cmd += ["--bundles", a.bundles]
     if env.get("CI"):
         cmd.append("--ci")
-    run(*cmd, "--", "--locked", cwd=ROOT / "app", env=env)
+    try:
+        run(*cmd, "--", "--locked", cwd=ROOT / "app", env=env)
+    except subprocess.CalledProcessError:
+        # The bundler downloads its tools (NSIS, linuxdeploy) on first use, which can fail. What was
+        # compiled stays, so a second try is short, and a real error shows again.
+        print("trying once more", flush=True)
+        run(*cmd, "--", "--locked", cwd=ROOT / "app", env=env)
     if a.out:
         bundle = ROOT / "target" / target / ("debug" if a.debug else "release") / "bundle"
         kinds = {"windows": ("nsis/*-setup.exe", ".exe"), "apple": ("macos/*.app.tar.gz", ".app.tar.gz")}

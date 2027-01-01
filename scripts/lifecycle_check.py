@@ -20,11 +20,10 @@ import subprocess
 import sys
 import tarfile
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
-from smoke_app import broken_mailbox, check, restore_mailbox, run
+from release import fetch
+from smoke_app import api, broken_mailbox, check, eventually, restore_mailbox, run
 
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 HOME = Path.home()
@@ -97,16 +96,7 @@ def cli(*args, stdin=None, command=None):
 
 
 def call(method, path, body=None):
-    port = json.loads((CONFIG / "serve.json").read_text())["port"]
-    data = None if method == "GET" else json.dumps(body or {}).encode()
-    headers = {"x-zack": "check", "content-type": "application/json"}
-    req = urllib.request.Request(f"http://127.0.0.1:{port}/api{path}", data, headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return json.load(r)
-    except urllib.error.HTTPError as e:
-        print(method, path, e.code, e.read()[:600])
-        raise
+    return api(CONFIG / "serve.json", method, path, body)
 
 
 def until(what, ok, seconds=60):
@@ -164,11 +154,10 @@ def main():
     new = next(f for f in Path(a.new).iterdir() if f.suffix != ".sig")
 
     print("== the last release, as a new user", flush=True)
-    with urllib.request.urlopen(LATEST, timeout=60) as r:
-        latest = json.load(r)
+    latest = json.loads(fetch(LATEST))
     url = latest["platforms"][KEY]["url"]
     old = WORK / url.rsplit("/", 1)[1]
-    urllib.request.urlretrieve(url, old)
+    old.write_bytes(fetch(url))
     install(old)
     app = start(latest["version"])
     quit_app(app)
@@ -222,17 +211,17 @@ def main():
         check("zack-app" not in item, f"it starts the server, not a window: {item[-300:]}")
         quit_app(app)
         until("closed, zack goes on in the background", lambda: call("GET", "/status")["version"] == a.version)
-        check(running() == ["zack"], f"without a window {running()}")
+        eventually("without a window", lambda: running() == ["zack"])
         app = start(a.version)
-        until("the app takes over", lambda: running() == ["zack-app"], 20)
+        # `start` may have heard from the old one, which is the same version: wait until it is gone.
+        until("the app takes over", lambda: running() == ["zack-app"] and call("GET", "/status"), 30)
         check(call("DELETE", "/service")["installed"] is False, "turned off")
         check(not login_item(), "nothing is left in the system")
     else:
         print("skip  no systemd user session here")
     quit_app(app)
-    time.sleep(2)
-    check(not running(), f"closed, nothing is running {running()}")
-    check(not (CONFIG / "serve.json").exists(), "and nothing says it is")
+    eventually("closed, nothing is running", lambda: not running())
+    eventually("and nothing says it is", lambda: not (CONFIG / "serve.json").exists())
 
     print("== a mailbox this version can't open", flush=True)
     broken_mailbox(DATA / "zack.db")
@@ -255,7 +244,7 @@ def main():
         quit_app(app)
         shutil.rmtree(FOLDER) if MAC else FOLDER.unlink()
         check(not COMMAND.is_symlink() and not COMMAND.exists(), "the command is gone")
-    check(not login_item(), "no login item is left")
+    eventually("no login item is left", lambda: not login_item())
     check(mailbox() == before and (CONFIG / "config.toml").exists(), "mail and settings stay")
 
     print("== and installing it again", flush=True)

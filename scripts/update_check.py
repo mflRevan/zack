@@ -22,10 +22,9 @@ import tempfile
 import threading
 import time
 import urllib.error
-import urllib.request
 from pathlib import Path
 
-from smoke_app import broken_mailbox, check, not_over_a_real_install, processes, restore_mailbox, run
+from smoke_app import api, broken_mailbox, check, not_over_a_real_install, processes, restore_mailbox, run, settles
 
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 
@@ -50,12 +49,7 @@ class App:
         self.home = home
 
     def call(self, method, path, body=None):
-        port = json.loads((self.home / "serve.json").read_text())["port"]
-        data = None if body is None and method == "GET" else json.dumps(body or {}).encode()
-        headers = {"x-zack": "check", "content-type": "application/json"}
-        req = urllib.request.Request(f"http://127.0.0.1:{port}/api{path}", data, headers, method=method)
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.load(r)
+        return api(self.home / "serve.json", method, path, body)
 
     def until(self, what, ok, seconds=60):
         end, last = time.time() + seconds, None
@@ -177,8 +171,7 @@ def main():
 
         # A version that can't open the mailbox must still be able to update itself.
         stop_app()
-        app.until("it closes", lambda: not (home / "serve.json").exists())
-        time.sleep(1)
+        app.until("it closes", lambda: not (home / "serve.json").exists() and not processes(tmp))
         broken_mailbox(home / "zack.db")
         offer(new)
         served.clear()
@@ -195,11 +188,11 @@ def main():
         if agent and agent.poll() is None:
             agent.kill()
         stop_app()
-        time.sleep(4)
+        settles(lambda: not processes(tmp))
         left = processes(tmp)
         if WINDOWS and (folder / "uninstall.exe").exists():
             run(folder / "uninstall.exe", "/S")
-            time.sleep(5)
+            settles(lambda: not folder.exists(), 30)
         gone = not folder.exists() or not WINDOWS
         rest = [] if gone else [f.name for f in folder.glob("*")]
         shutil.rmtree(tmp, ignore_errors=True)

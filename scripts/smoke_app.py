@@ -7,6 +7,7 @@ silently into that folder and uninstalled again.
 """
 
 import argparse
+import json
 import os
 import shutil
 import sqlite3
@@ -15,6 +16,8 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,6 +34,42 @@ def check(ok, what):
     print(("ok    " if ok else "FAIL  ") + what, flush=True)
     if not ok:
         sys.exit(1)
+
+
+def settles(ok, seconds=15):
+    """Wait for something that is about to be true, instead of sleeping and hoping."""
+    end = time.time() + seconds
+    while time.time() < end:
+        if ok():
+            return True
+        time.sleep(0.2)
+    return bool(ok())
+
+
+def eventually(what, ok, seconds=15):
+    check(settles(ok, seconds), what)
+
+
+def api(serve, method, path, body=None, patience=20):
+    """Ask the zack that `serve` (its serve.json) names. While one zack hands over to another there
+    is a moment without the file or behind it nobody: nothing was sent then, so ask again."""
+    data = None if method == "GET" else json.dumps(body or {}).encode()
+    headers = {"x-zack": "check", "content-type": "application/json"}
+    end = time.time() + patience
+    while True:
+        try:
+            port = json.loads(serve.read_text())["port"]
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api{path}", data, headers, method=method)
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            print(method, path, e.code, e.read()[:600])
+            raise
+        except (FileNotFoundError, json.JSONDecodeError, urllib.error.URLError) as e:
+            refused = not isinstance(e, urllib.error.URLError) or isinstance(e.reason, ConnectionRefusedError)
+            if not refused or time.time() > end:
+                raise
+            time.sleep(0.2)
 
 
 def broken_mailbox(db):
@@ -82,9 +121,7 @@ def app_starts(tmp, app, cli, version, wrap=(), env=None):
     if cli:
         out = run(cli, "--version").stdout
         check(version in out, f"the bundled CLI is version {version}")
-    time.sleep(2)
-    left = processes(tmp)
-    check(not left, f"no process is left behind {left or ''}")
+    eventually("no process is left behind", lambda: not processes(tmp))
 
 
 def main():
@@ -105,11 +142,7 @@ def main():
             check(run(setup, "/S", f"/D={folder}").returncode == 0, "the installer runs")
             app_starts(tmp, folder / "zack-app.exe", folder / "zack.exe", a.version)
             run(folder / "uninstall.exe", "/S")  # hands over to a copy of itself and returns
-            for _ in range(60):
-                if not folder.exists():
-                    break
-                time.sleep(0.5)
-            check(not folder.exists(), f"uninstalling removes it all {list(folder.glob('*')) if folder.exists() else ''}")
+            eventually("uninstalling removes it all", lambda: not folder.exists(), 30)
         elif "linux" in a.target:
             image = tmp / "zack.AppImage"
             shutil.copy2(next(bundle.glob(f"appimage/*{a.version}*.AppImage")), image)

@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import json
 import subprocess
 import tempfile
@@ -22,6 +24,10 @@ class Plan(unittest.TestCase):
         got = release.plan("refs/heads/main", 57, True, version="0.2.0", pubkey="k")
         self.assertEqual((got["channel"], got["version"], got["ready"]), ("dev", "0.2.1-dev.57", "true"))
         self.assertEqual(release.plan("refs/heads/main", 57, True, version="0.2.0", pubkey="")["ready"], "false")
+
+    def test_a_trial_branch_publishes_nothing(self):
+        got = release.plan("refs/heads/try/x", 57, False, version="0.2.0", pubkey="")
+        self.assertEqual(got, {"channel": "trial", "version": "0.2.1-dev.57", "ready": "true"})
 
     def test_the_workspace_version_is_plain(self):
         self.assertRegex(release.workspace_version(), r"^\d+\.\d+\.\d+$")
@@ -74,56 +80,167 @@ class Files(unittest.TestCase):
 
 
 class Publish(Files):
-    """The order of steps, against a GitHub that only writes down what it is told."""
+    """What happens on GitHub, against one that lives in memory."""
 
-    def publish(self, channel, version, existing=(), exists=False):
-        dist = self.root / "dist"
+    def setUp(self):
+        super().setUp()
+        self.releases, self.calls, self.fail_uploads = {}, [], 0
+        for name, fake in {"gh": self.gh, "signed": lambda data, signature: "bad" not in signature}.items():
+            p = mock.patch.object(release, name, fake)
+            p.start()
+            self.addCleanup(p.stop)
+        for p in (
+            mock.patch.object(release, "tag_dev", lambda c: self.calls.append("tag dev")),
+            mock.patch.object(release.time, "sleep", lambda s: None),
+            mock.patch.object(release.subprocess, "check_output", lambda *a, **k: "Subject\n"),
+        ):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def gh(self, what, verb, tag, *args, check=True):
+        self.calls.append(f"{verb} {tag}")
+        r, code, out = self.releases.get(tag), 0, ""
+        if verb == "view":
+            code = 0 if r else 1
+            out = json.dumps({"isDraft": r["draft"], "assets": [{"name": n, "size": s} for n, s in r["files"].items()]}) if r else ""
+        elif verb == "create":
+            self.assertIsNone(r)
+            self.releases[tag] = {"draft": "--draft" in args, "files": {}, "notes": args[args.index("--notes") + 1]}
+        elif verb == "upload":
+            paths = [Path(a) for a in args if a != "--clobber"]
+            if self.fail_uploads:
+                self.fail_uploads -= 1
+                r["files"][paths[0].name] = 1  # a part of it arrived
+                code = 1
+            else:
+                r["files"].update({f.name: f.stat().st_size for f in paths})
+                self.calls[-1] += " " + " ".join(f.name for f in paths)
+        elif verb == "edit":
+            r["draft"] = r["draft"] and "--draft=false" not in args
+        elif verb == "delete-asset":
+            del r["files"][args[0]]
+        elif verb == "delete":
+            del self.releases[tag]
+        return subprocess.CompletedProcess(args, code, out)
+
+    def publish(self, channel, version):
+        dist = self.root / version
         for t in release.TARGETS:
             release.collect(t, version, dist, self.build(t, version))
-        calls = []
+        release.publish(channel, version, "abcdef1234", dist)
 
-        def gh(*args, check=True):
-            calls.append(" ".join(Path(a).name if str(self.root) in a else a for a in args))
-            assets = [{"name": n} for n in [*existing, *(f.name for f in dist.iterdir())]]
-            return subprocess.CompletedProcess(args, 0 if exists or check else 1, json.dumps({"assets": assets}) if exists else "")
+    def dev(self, *runs):
+        for n in runs:
+            self.publish("dev", f"0.2.1-dev.{n}")
+        return self.releases["dev"]["files"]
 
-        with mock.patch.object(release, "gh", gh), mock.patch.object(release, "tag_dev", lambda c: calls.append("tag dev")):
-            with mock.patch.object(release.subprocess, "check_output", lambda *a, **k: "Subject\n"):
-                release.publish(channel, version, "abcdef1234", dist)
-        self.assertFalse([c for c in calls if ".part.json" in c], "internal files stay out")
-        return calls
+    def build(self, target, version):
+        bundle = super().build(target, version)
+        for f in bundle.rglob("*"):
+            if f.is_file() and version not in f.name and "app.tar.gz" not in f.name:
+                f.unlink()
+        return bundle
 
-    def test_dev_points_the_manifest_at_files_that_are_there(self):
-        old = [f"zack_0.2.1-dev.{n}_windows_x64-setup.exe" for n in (1, 2, 3)]
-        calls = self.publish("dev", "0.2.1-dev.4", old, exists=True)
-        files = next(i for i, c in enumerate(calls) if "setup.exe" in c and "upload" in c)
-        manifest = next(i for i, c in enumerate(calls) if c.endswith("latest.json"))
-        gone = [c for c in calls if "delete-asset" in c]
-        self.assertLess(files, manifest)
-        self.assertLess(manifest, calls.index(gone[0]))
-        self.assertEqual([c.split()[3] for c in gone], old[:2], "the build before stays for a while")
-        self.assertIn("tag dev", calls)
+    def test_a_release_holds_exactly_its_files(self):
+        self.publish("stable", "0.2.0")
+        r = self.releases["v0.2.0"]
+        self.assertFalse(r["draft"])
+        self.assertEqual(sorted(r["files"]), sorted(["latest.json", *release.files_of("0.2.0")]))
+        self.assertEqual(self.calls[-1], "edit v0.2.0", "public last, in one step")
+        self.assertIn("zack_0.2.0_macos_universal.dmg", r["notes"])
 
-    def test_a_release_appears_in_one_step_and_never_twice(self):
-        calls = self.publish("stable", "0.2.0")
-        self.assertIn("--draft", calls[1])
-        self.assertTrue(calls[-1].startswith("release edit v0.2.0 --draft=false"), calls)
-        with self.assertRaises(SystemExit):
-            self.publish("stable", "0.2.0", exists=True)
-
-    def test_a_file_of_another_build_is_never_published(self):
-        (self.root / "dist").mkdir()
-        (self.root / "dist" / "zack_98.0.0_x86_64-unknown-linux-gnu.AppImage").write_bytes(b"test build")
+    def test_a_release_never_changes(self):
+        self.publish("stable", "0.2.0")
         with self.assertRaises(SystemExit):
             self.publish("stable", "0.2.0")
 
+    def test_an_interrupted_release_can_run_again(self):
+        self.releases["v0.2.0"] = {"draft": True, "files": {"half": 1}}
+        self.publish("stable", "0.2.0")
+        self.assertNotIn("half", self.releases["v0.2.0"]["files"])
 
-class Cleanup(unittest.TestCase):
-    def test_keeps_this_build_and_the_one_before(self):
-        names = [f"zack_0.2.1-dev.{n}_{s}" for n in (8, 9, 10, 11) for s in ("windows_x64-setup.exe", "linux_x86_64.AppImage")]
-        gone = release.outdated(["latest.json", *names], "0.2.1-dev.11")
-        self.assertEqual({n.split("_")[1] for n in gone}, {"0.2.1-dev.8", "0.2.1-dev.9"})
-        self.assertEqual(release.outdated(["latest.json", *names[-2:]], "0.2.1-dev.11"), [])
+    def test_uploads_are_tried_again_and_must_arrive_whole(self):
+        self.fail_uploads = 2
+        self.publish("stable", "0.2.0")
+        self.fail_uploads = 3
+        with self.assertRaises(SystemExit):
+            self.publish("stable", "0.3.0")
+        self.assertTrue(self.releases["v0.3.0"]["draft"], "nobody sees it")
+
+    def test_a_file_of_another_build_stops_it(self):
+        (self.root / "0.2.0").mkdir()
+        (self.root / "0.2.0" / "zack_98.0.0_x86_64-unknown-linux-gnu.AppImage").write_bytes(b"test build")
+        with self.assertRaises(SystemExit):
+            self.publish("stable", "0.2.0")
+        self.assertEqual(self.releases, {})
+
+    def test_a_wrong_signature_stops_it(self):
+        with mock.patch.object(release, "signed", lambda data, signature: False), self.assertRaises(SystemExit):
+            self.publish("stable", "0.2.0")
+        self.assertEqual(self.releases, {})
+
+    def test_dev_keeps_this_build_and_the_one_before(self):
+        files = self.dev(1, 2)
+        files["zack_98.0.0_x86_64-unknown-linux-gnu.AppImage"] = 1
+        files = self.dev(3)
+        self.assertEqual(sorted(files), sorted(["latest.json", *release.files_of("0.2.1-dev.3"), *release.files_of("0.2.1-dev.2")]))
+        # The manifest comes after the files it points at, and before anything goes away.
+        last = self.calls[len(self.calls) - self.calls[::-1].index("tag dev") :]
+        manifest = max(i for i, c in enumerate(self.calls) if c == "upload dev latest.json")
+        self.assertIn("setup.exe", self.calls[manifest - 2] + self.calls[manifest - 1] + self.calls[manifest - 3])
+        self.assertTrue(any("delete-asset" in c for c in last))
+
+    def test_a_rehearsal_touches_nothing(self):
+        self.publish("trial", "0.2.1-dev.5")
+        self.assertEqual(self.calls, [])
+
+    def test_an_older_dev_build_finishing_late_changes_nothing(self):
+        before = dict(self.dev(9))
+        self.assertEqual(self.dev(8), before)
+
+
+class Signature(unittest.TestCase):
+    def test_only_the_untouched_file_passes(self):
+        with tempfile.TemporaryDirectory() as d:
+
+            def openssl(args):
+                return subprocess.run(["openssl", *args.split()], cwd=d, check=True, capture_output=True).stdout
+
+            def sign(message):
+                (Path(d) / "m").write_bytes(message)
+                return openssl("pkeyutl -sign -inkey k.pem -rawin -in m")
+
+            openssl("genpkey -algorithm ed25519 -out k.pem")
+            public = openssl("pkey -in k.pem -pubout -outform DER")[-32:]
+            text = lambda *lines: base64.b64encode("\n".join(lines).encode()).decode()
+            b64 = lambda b: base64.b64encode(b).decode()
+            sig = sign(hashlib.blake2b(b"the app").digest())
+            pub = text("untrusted comment: key", b64(b"Ed" + b"12345678" + public))
+            good = text("untrusted comment: x", b64(b"ED12345678" + sig), "trusted comment: t", b64(sign(sig + b"t")))
+            other = text("untrusted comment: x", b64(b"ED87654321" + sig), "trusted comment: t", b64(sign(sig + b"t")))
+        self.assertTrue(release.signed(b"the app", good, pub))
+        self.assertFalse(release.signed(b"the apq", good, pub))
+        self.assertFalse(release.signed(b"the app", other, pub))
+
+
+class Changelog(unittest.TestCase):
+    def test_every_release_has_notes(self):
+        self.assertTrue(release.changes(release.workspace_version()), "CHANGELOG.md has no section for this version")
+
+    def test_bump(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(release, "ROOT", Path(d)):
+            (Path(d) / "Cargo.toml").write_text('[workspace.package]\nversion = "0.2.0"\n')
+            (Path(d) / "CHANGELOG.md").write_text("# Changes\n\n## Unreleased\n\n- New.\n\n## 0.2.0 (2026-01-01)\n\n- Old.\n")
+            with self.assertRaises(SystemExit):
+                release.bump("0.2.0")
+            with mock.patch.object(release.subprocess, "run"):
+                release.bump("0.3.0", today="2026-02-02")
+            self.assertEqual(release.workspace_version(), "0.3.0")
+            self.assertEqual(release.changes("0.3.0"), "- New.")
+            self.assertEqual(release.changes("0.2.0"), "- Old.")
+            self.assertEqual(release.changes("Unreleased"), "")
+            with self.assertRaises(SystemExit):
+                release.bump("0.4.0")
 
 
 if __name__ == "__main__":
