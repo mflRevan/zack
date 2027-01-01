@@ -10,7 +10,7 @@ import { lichtIconsPure } from "../vite.config.ts";
 
 const root = import.meta.dirname;
 
-// The release the download buttons point at, as `gh release view --json tagName,assets` prints it
+// The release the download buttons point at, as `gh release view --json tagName,publishedAt,assets` prints it
 // (the Pages workflow writes the file). Without it they lead to the releases page.
 const release = resolve(root, "release.json");
 

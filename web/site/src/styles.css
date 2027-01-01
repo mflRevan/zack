@@ -39,6 +39,145 @@ html {
     0 40px 80px -48px rgb(0 0 0 / 0.55);
 }
 
+/* Where the agent is: the look's light on what it is about to change. */
+.agent-lit {
+  background:
+    linear-gradient(90deg, color-mix(in oklab, var(--lit-tone) 34%, transparent), transparent 85%),
+    color-mix(in oklab, var(--lit-tone) 7%, transparent);
+  box-shadow: inset 2px 0 0 var(--lit-tone);
+}
+.agent-step {
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  transition:
+    box-shadow var(--duration-fade) var(--ease),
+    color var(--duration-fade) var(--ease);
+}
+.agent-step.on {
+  color: var(--foreground);
+  background: radial-gradient(90% 70% at 50% 115%, color-mix(in oklab, var(--lit-tone) 75%, transparent), transparent 75%);
+  box-shadow:
+    inset 0 -1px 0 var(--lit-tone),
+    inset 0 0 0 1px color-mix(in oklab, var(--lit-tone) 30%, transparent);
+}
+
+/* A mail that leaves folds away; in a phone's column it only dims, so the page holds still. */
+.mail-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 280ms var(--ease-move, ease),
+    opacity var(--duration-fade) var(--ease);
+}
+.mail-row.gone {
+  opacity: 0.35;
+}
+@container (min-width: 42rem) {
+  .mail-row.gone {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      grid-template-rows 280ms var(--ease-move, ease),
+      opacity var(--duration-fade) var(--ease),
+      visibility 0s 280ms;
+  }
+}
+
+/* Something new that arrives in place. */
+.pop {
+  --reveal-distance: 6px;
+  animation: ep-reveal 240ms var(--ease) both;
+}
+
+/* A key of the app's keyboard, in the page's metal; pressed, the light in it comes on. */
+.keycap {
+  display: flex;
+  width: 100%;
+  height: 4.75rem;
+  cursor: pointer;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0.55rem min(0.65rem, 2.2cqw);
+  border-radius: 12px;
+  text-align: start;
+  line-height: 1.15;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--foreground) 9%, var(--background)), color-mix(in oklab, var(--foreground) 4%, var(--background)));
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 14%, transparent),
+    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent),
+    0 3px 0 color-mix(in oklab, var(--foreground) 14%, var(--background)),
+    0 10px 18px -10px rgb(0 0 0 / 0.5);
+  transition:
+    transform 90ms var(--ease),
+    box-shadow 90ms var(--ease);
+}
+.keycap:hover {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--foreground) 12%, var(--background)), color-mix(in oklab, var(--foreground) 6%, var(--background)));
+}
+.keycap:is(.down, :active) {
+  transform: translateY(3px);
+  background:
+    radial-gradient(100% 70% at 50% 115%, color-mix(in oklab, var(--lit-tone) 70%, transparent), transparent 75%),
+    color-mix(in oklab, var(--foreground) 6%, var(--background));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--lit-tone) 45%, transparent),
+    inset 0 -1px 0 var(--lit-tone),
+    0 0 0 color-mix(in oklab, var(--foreground) 14%, var(--background));
+}
+.keycap:focus-visible {
+  outline: 2px solid var(--control-focus);
+}
+
+/* The looks, each a bead with its own two tones in it. */
+.look-dot {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  cursor: pointer;
+  place-items: center;
+  border-radius: 999px;
+}
+.look-dot > span {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background:
+    radial-gradient(90% 80% at 50% 108%, oklch(0.8 max(0.02, calc(var(--look-a-c) * 1.6)) var(--look-a-h)), transparent 70%),
+    linear-gradient(180deg, oklch(0.5 calc(var(--look-b-c) * 0.8) var(--look-b-h)), oklch(0.2 0.005 var(--look-b-h)));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 0 0 1px color-mix(in oklab, var(--foreground) 14%, transparent);
+  transition: transform var(--duration) var(--ease);
+}
+.look-dot:hover > span {
+  transform: scale(1.12);
+}
+.look-dot:has(:checked) {
+  box-shadow: inset 0 0 0 1.5px var(--foreground);
+}
+.look-dot:has(:focus-visible) {
+  outline: 2px solid var(--control-focus);
+}
+
+/* What goes between two places: a line with something on its way. */
+.wire {
+  background: color-mix(in oklab, var(--foreground) 20%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mail-row,
+  .mail-row.gone,
+  .keycap,
+  .look-dot > span,
+  .agent-step {
+    transition: none;
+  }
+  .pop {
+    animation: none;
+  }
+}
+
 /* The name across the page's foot, in brushed metal. */
 .metal stop:nth-child(1),
 .metal stop:nth-child(3) {
