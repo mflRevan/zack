@@ -38,10 +38,6 @@ pub fn router() -> Router<AppState> {
         .route("/accounts/{id}/remote-folders", get(remote_folders))
         .route("/accounts/{id}/exclude", axum::routing::put(set_exclude))
         .route("/providers", get(providers))
-        .route("/oauth/clients", get(oauth_clients))
-        .route("/oauth/clients/{provider}", axum::routing::put(set_oauth_client).delete(remove_oauth_client))
-        .route("/oauth/start", post(oauth_start))
-        .route("/oauth/flows/{flow}", get(oauth_flow))
         .route("/folders", get(folders))
         .route("/messages", get(messages))
         .route("/messages/{id}", get(message))
@@ -231,18 +227,13 @@ async fn accounts(State(st): State<AppState>) -> Json<serde_json::Value> {
         .accounts()
         .into_iter()
         .map(|a| {
-            let (imap, smtp, auth) = match &a.backend {
-                zack_core::config::Backend::Imap { imap, smtp, auth, .. } => (
-                    format!("{}:{}", imap.host, imap.port),
-                    format!("{}:{}", smtp.host, smtp.port),
-                    match auth {
-                        zack_core::config::AuthMethod::Password => "password".to_string(),
-                        zack_core::config::AuthMethod::Oauth { provider } => format!("oauth:{provider}"),
-                    },
-                ),
-                zack_core::config::Backend::Sim { .. } => ("simulated".into(), "simulated".into(), "sim".into()),
+            let (imap, smtp) = match &a.backend {
+                zack_core::config::Backend::Imap { imap, smtp, .. } => {
+                    (format!("{}:{}", imap.host, imap.port), format!("{}:{}", smtp.host, smtp.port))
+                }
+                zack_core::config::Backend::Sim { .. } => ("simulated".into(), "simulated".into()),
             };
-            json!({ "id": a.id, "email": a.email, "name": a.name, "label": a.label, "tone": a.tone, "agent": a.agent, "exclude": a.sync.exclude, "auth": auth,
+            json!({ "id": a.id, "email": a.email, "name": a.name, "label": a.label, "tone": a.tone, "agent": a.agent, "exclude": a.sync.exclude,
                     "signature": a.signature,
                     "imap": imap, "smtp": smtp })
         })
@@ -259,143 +250,6 @@ struct ProvidersQ {
 async fn providers(Query(q): Query<ProvidersQ>) -> Json<serde_json::Value> {
     let detected = q.email.as_deref().and_then(zack_core::providers::detect);
     Json(json!({ "detected": detected, "providers": zack_core::providers::PROVIDERS }))
-}
-
-// ------------------------------------------------------------------ browser sign-in
-
-/// A sign-in's state, polled by the UI.
-#[derive(Clone, serde::Serialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-pub enum Flow {
-    Pending,
-    Done { account: String },
-    Error { kind: ErrorKind, message: String },
-}
-
-async fn oauth_clients(State(st): State<AppState>) -> Json<serde_json::Value> {
-    let list: Vec<_> = ["google", "microsoft"]
-        .iter()
-        .filter_map(|p| zack_oauth::provider(p))
-        .map(|p| {
-            let client = st.engine.oauth_client(p.id).ok();
-            json!({
-                "provider": p.id, "name": p.name, "configured": client.is_some(),
-                "client_id": client.map(|c| c.client_id), "needs_secret": p.id == "google",
-                "steps": p.setup, "console_url": p.console_url,
-            })
-        })
-        .collect();
-    Json(json!({ "providers": list }))
-}
-
-#[derive(Deserialize)]
-struct ClientBody {
-    client_id: String,
-    client_secret: Option<String>,
-}
-
-async fn set_oauth_client(
-    State(st): State<AppState>,
-    Path(p): Path<String>,
-    Json(b): Json<ClientBody>,
-) -> R<serde_json::Value> {
-    if b.client_id.trim().is_empty() {
-        return Err(zack_core::Error::config("client ID is empty").into());
-    }
-    let client = zack_core::config::OAuthClient {
-        client_id: b.client_id.trim().to_string(),
-        client_secret: b.client_secret.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
-    };
-    st.engine.set_oauth_client(&p, Some(client))?;
-    Ok(Json(json!({ "ok": true })))
-}
-
-async fn remove_oauth_client(State(st): State<AppState>, Path(p): Path<String>) -> R<serde_json::Value> {
-    st.engine.set_oauth_client(&p, None)?;
-    Ok(Json(json!({ "ok": true })))
-}
-
-#[derive(Deserialize)]
-struct OauthStart {
-    /// New account: the address (and optional name); or `relogin` with an existing account id.
-    #[serde(default)]
-    account: Option<zack_engine::NewAccount>,
-    #[serde(default)]
-    relogin: Option<String>,
-}
-
-/// Begin a browser sign-in. Returns the URL to open; the server waits for the redirect on a
-/// loopback port and finishes (verify, store, first sync) on its own. Poll `/oauth/flows/{flow}`.
-async fn oauth_start(
-    State(st): State<AppState>,
-    axum::Extension(session): axum::Extension<crate::Session>,
-    Json(b): Json<OauthStart>,
-) -> R<serde_json::Value> {
-    if session.channel != crate::Channel::Local {
-        // The provider sends the browser back to a port on the computer running zack.
-        return Err(zack_core::Error::config("do the browser sign-in on the computer running zack").into());
-    }
-    let engine = st.engine.clone();
-    let relogin_id = b.relogin.clone();
-    let (email, provider, new_account) = match (b.account, b.relogin) {
-        (_, Some(id)) => {
-            let a = engine.account(&id)?;
-            let Some(zack_core::config::AuthMethod::Oauth { provider }) = a.backend.auth() else {
-                return Err(zack_core::Error::config(format!("{id} uses a password")).into());
-            };
-            (a.email.clone(), provider.clone(), None)
-        }
-        (Some(new), None) => {
-            let preset = match &new.provider {
-                Some(p) => zack_core::providers::by_id(p),
-                None => zack_core::providers::detect(&new.email),
-            };
-            let provider = preset
-                .and_then(|p| p.oauth)
-                .ok_or_else(|| zack_core::Error::config("browser sign-in works with Gmail and Microsoft accounts"))?;
-            let cfg = engine.account_from(new)?;
-            (cfg.email.clone(), provider.to_string(), Some(cfg))
-        }
-        (None, None) => return Err(zack_core::Error::config("give an account or relogin").into()),
-    };
-    let pending = engine.oauth_begin(&provider, &email).await?;
-    let url = pending.url.clone();
-    let flow = zack_oauth::random_token(12)?;
-    st.flows.lock().unwrap().insert(flow.clone(), Flow::Pending);
-    let (flows, id) = (st.flows.clone(), flow.clone());
-    tokio::spawn(async move {
-        let result = async {
-            let tokens = pending.finish(std::time::Duration::from_secs(600)).await?;
-            match new_account {
-                Some(cfg) => {
-                    let added = engine.oauth_connect(cfg, &provider, tokens).await?;
-                    let (e, aid) = (engine.clone(), added.id.clone());
-                    tokio::spawn(async move {
-                        let _ = e.sync(Some(&aid), &SyncOptions::default()).await;
-                    });
-                    Ok::<_, zack_core::Error>(added.id)
-                }
-                None => {
-                    let id = relogin_id.unwrap_or_default();
-                    engine.oauth_relogin(&id, tokens).await?;
-                    Ok(id)
-                }
-            }
-        }
-        .await;
-        let state = match result {
-            Ok(account) => Flow::Done { account },
-            Err(e) => Flow::Error { kind: e.kind, message: e.message },
-        };
-        flows.lock().unwrap().insert(id, state);
-    });
-    Ok(Json(json!({ "flow": flow, "url": url })))
-}
-
-async fn oauth_flow(State(st): State<AppState>, Path(flow): Path<String>) -> R<serde_json::Value> {
-    let f =
-        st.flows.lock().unwrap().get(&flow).cloned().ok_or_else(|| zack_core::Error::not_found("no such sign-in"))?;
-    Ok(Json(serde_json::to_value(f).unwrap_or_default()))
 }
 
 #[derive(Deserialize)]

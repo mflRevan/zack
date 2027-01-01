@@ -49,7 +49,7 @@ Not installed: `cargo install --git https://github.com/mflRevan/zack zack-cli`.
    ```sh
    zack providers --email someone@gmail.com
    ```
-   It returns `support` (`supported` or `planned`), `auth` (`password`, `app_password`, `oauth`),
+   It returns `support` (`supported` or `planned`), `auth` (`password`, `app_password`),
    `setup_url` and `steps` written for the user. Unknown domain → ask who hosts their mail
    (`zack providers` lists all presets), or use the IMAP/SMTP servers their host documents.
 2. `planned` providers (Outlook/Microsoft 365, Proton) can't be connected yet; say so plainly.
@@ -66,14 +66,8 @@ Not installed: `cargo install --git https://github.com/mflRevan/zack zack-cli`.
 5. Check: `zack account verify <id>`, then `zack sync <id>`. Auth error (exit 3) → the user runs
    `zack account login <id>` to replace the password.
 
-Browser sign-in (OAuth) works for Gmail and Microsoft (Outlook.com, Microsoft 365): the user signs
-in on the provider's page, zack keeps a refresh token in the keychain. It needs a one-time
-sign-in app per provider (`zack oauth status`; `zack oauth setup google|microsoft` prints the
-console steps and prompts for the client ID/secret, or Settings > Sign-in in the web app). Then
-`zack setup` offers "In your browser", or `zack account add <id> --email <addr> --oauth`.
-`zack account login <id>` re-runs the browser sign-in for such accounts. iCloud, Yahoo and
-Fastmail have no OAuth for mail apps: app passwords there. Microsoft accounts can only use
-browser sign-in.
+Microsoft accounts (Outlook.com, Microsoft 365) can't be connected: Microsoft only allows its own
+browser sign-in for mail apps, which zack doesn't have. There is no app-password way around it.
 
 Gmail specifics: an app password needs 2-Step Verification. Workspace (company) accounts may have
 IMAP or app passwords disabled by their admin.

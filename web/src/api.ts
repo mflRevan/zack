@@ -182,8 +182,6 @@ export interface Account {
   agent: AgentPolicy;
   imap?: string;
   smtp?: string;
-  /** "password" or "oauth:<provider>" (browser sign-in). */
-  auth?: string;
   /** Markdown signature for new messages. */
   signature?: string;
   /** Folders (paths or roles) left out of sync. */
@@ -196,32 +194,15 @@ export interface RemoteFolder {
   synced: boolean;
 }
 
-export interface OAuthApp {
-  provider: "google" | "microsoft";
-  name: string;
-  configured: boolean;
-  client_id?: string;
-  needs_secret: boolean;
-  steps: string[];
-  console_url: string;
-}
-
-export type OAuthFlow =
-  | { status: "pending" }
-  | { status: "done"; account: string }
-  | { status: "error"; kind: string; message: string };
-
 export interface Provider {
   id: string;
   name: string;
   domains: string[];
   support: "supported" | "planned";
-  auth: "password" | "app_password" | "oauth";
+  auth: "password" | "app_password";
   setup_url?: string;
   steps: string[];
   notes?: string;
-  /** Browser sign-in provider (google, microsoft) when the servers accept it. */
-  oauth?: string;
 }
 
 export interface NewAccount {
@@ -508,13 +489,6 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ label, tone }),
     }),
-  oauthApps: () => req<{ providers: OAuthApp[] }>("/oauth/clients").then((r) => r.providers),
-  setOauthApp: (provider: string, client_id: string, client_secret?: string) =>
-    req(`/oauth/clients/${provider}`, { method: "PUT", body: JSON.stringify({ client_id, client_secret }) }),
-  removeOauthApp: (provider: string) => req(`/oauth/clients/${provider}`, { method: "DELETE" }),
-  oauthStart: (body: { account?: Omit<NewAccount, "password">; relogin?: string }) =>
-    post<{ flow: string; url: string }>("/oauth/start", body),
-  oauthFlow: (flow: string) => req<OAuthFlow>(`/oauth/flows/${flow}`),
   syncAccount: (id: string) => post<{ reports: SyncReport[] }>(`/accounts/${encodeURIComponent(id)}/sync`, {}).then((r) => r.reports),
   async html(id: number, images: boolean): Promise<{ html: string; remote: boolean } | null> {
     const res = await fetch(`/api/messages/${id}/html${qs({ images })}`, { headers });

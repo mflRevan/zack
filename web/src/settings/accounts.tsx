@@ -32,8 +32,6 @@ import { type Account, type Folder, type Provider, ApiError, api } from "../api"
 import { tones } from "../format";
 import { ArrowUpRightIcon, KeyIcon, MoreHorizontalIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "../icons";
 import { useAccountLooks, useAccountOrder, useAccounts, useFolders, useSyncNow } from "../state";
-import { useSettingsNav } from "./nav";
-import { browserSignin } from "./oauth";
 import { SectionHeader } from "./parts";
 
 /** Connected accounts, and connecting new ones without a terminal. */
@@ -97,15 +95,6 @@ function AccountRow({ a, tone, folders }: { a: Account; tone: string; folders: F
     setSyncing(false);
   };
 
-  const signInAgain = async () => {
-    try {
-      await browserSignin({ relogin: a.id });
-      toast.success(`${a.email} is signed in again.`);
-    } catch (e) {
-      toast.error("Sign-in didn't complete.", { description: (e as Error).message });
-    }
-  };
-
   const remove = async () => {
     try {
       await api.removeAccount(a.id);
@@ -130,7 +119,7 @@ function AccountRow({ a, tone, folders }: { a: Account; tone: string; folders: F
             {a.label && <span className="truncate text-xs text-muted-foreground">{a.email}</span>}
           </div>
           <div className="truncate font-mono text-[11px] text-muted-foreground">
-            {a.id} · {a.imap}{a.auth?.startsWith("oauth") ? " · browser sign-in" : ""} · {total.toLocaleString()} indexed · {unread.toLocaleString()} unread
+            {a.id} · {a.imap} · {total.toLocaleString()} indexed · {unread.toLocaleString()} unread
             {last ? ` · synced ${new Date(last * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : " · not synced yet"}
           </div>
         </div>
@@ -143,17 +132,10 @@ function AccountRow({ a, tone, folders }: { a: Account; tone: string; folders: F
             <MoreHorizontalIcon />
           </MenuTrigger>
           <MenuContent align="end">
-            {a.auth?.startsWith("oauth") ? (
-              <MenuItem onClick={() => void signInAgain()}>
-                <KeyIcon />
-                Sign in again
-              </MenuItem>
-            ) : (
-              <MenuItem onClick={() => setRelogin(true)}>
-                <KeyIcon />
-                Change password
-              </MenuItem>
-            )}
+            <MenuItem onClick={() => setRelogin(true)}>
+              <KeyIcon />
+              Change password
+            </MenuItem>
             <MenuItem variant="destructive" onClick={() => setConfirm(true)}>
               <Trash2Icon />
               Remove account
@@ -327,7 +309,6 @@ function explain(e: unknown): string {
 const authLabel: Record<Provider["auth"], string> = {
   password: "Password",
   app_password: "App password",
-  oauth: "Browser sign-in",
 };
 
 /** The guided flow: address → what this provider needs → password → verify → first sync. */
@@ -345,32 +326,9 @@ function AddAccount({ onDone, canCancel }: { onDone: () => void; canCancel: bool
   const [error, setError] = useState<string | null>(null);
 
   const lookup = useQuery({ queryKey: ["providers", email], queryFn: () => api.providers(email), enabled: step === "connect" });
-  const apps = useQuery({ queryKey: ["oauth-apps"], queryFn: api.oauthApps, enabled: step === "connect" }).data ?? [];
-  const nav = useSettingsNav();
-  const [method, setMethod] = useState<"browser" | "password" | null>(null);
   const all = lookup.data?.providers ?? [];
   const chosen: Provider | undefined = all.find((p) => p.id === providerId) ?? (providerId === "" ? (lookup.data?.detected ?? undefined) : undefined);
   const custom = providerId === "other" || (!chosen && step === "connect" && lookup.isSuccess && providerId === "");
-  const app = chosen?.oauth ? apps.find((x) => x.provider === chosen.oauth) : undefined;
-  // Browser sign-in when the provider supports it and its sign-in app is set up (or it's the only way).
-  const browserOnly = chosen?.auth === "oauth";
-  const how: "browser" | "password" = custom || !chosen?.oauth ? "password" : (method ?? (app?.configured || browserOnly ? "browser" : "password"));
-
-  const signin = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await browserSignin({ account: { email, name: name || undefined, provider: chosen?.id } });
-      toast.success(`${email} is connected.`, { description: "Your mail is syncing; it shows up as it arrives." });
-      qc.invalidateQueries();
-      onDone();
-    } catch (err) {
-      setError(explain(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const connect = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -441,7 +399,7 @@ function AddAccount({ onDone, canCancel }: { onDone: () => void; canCancel: bool
               {all.map((p) => (
                 <NativeSelectOption key={p.id} value={p.id}>
                   {p.name}
-                  {p.support === "planned" ? " (coming soon)" : ""}
+                  {p.support === "planned" ? " (not supported yet)" : ""}
                 </NativeSelectOption>
               ))}
               <NativeSelectOption value="other">Another provider (enter servers)</NativeSelectOption>
@@ -449,7 +407,7 @@ function AddAccount({ onDone, canCancel }: { onDone: () => void; canCancel: bool
             {lookup.data?.detected && providerId === "" && <FieldDescription>Detected from your address.</FieldDescription>}
           </Field>
 
-          {chosen && !custom && how === "password" && (
+          {chosen && !custom && chosen.support === "supported" && (
             <div className="flex flex-col gap-3 border-s-2 border-border ps-4">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium">Before you connect</span>
@@ -476,42 +434,7 @@ function AddAccount({ onDone, canCancel }: { onDone: () => void; canCancel: bool
           )}
 
           {chosen?.support === "planned" ? (
-            <p className="m-0 text-sm text-muted-foreground">{chosen.name} can't be connected yet. It's on the way.</p>
-          ) : how === "browser" && chosen ? (
-            <div className="flex flex-col gap-4">
-              {app?.configured ? (
-                <p className="m-0 text-sm text-foreground-soft">
-                  zack opens {app.name}'s sign-in page in a new tab. Sign in and allow mail access; zack never sees your
-                  password and you can revoke access any time in your {app.name} account.
-                </p>
-              ) : (
-                <div className="flex flex-col gap-3 border-s-2 border-border ps-4 text-sm text-foreground-soft">
-                  <span>
-                    Browser sign-in with {chosen.oauth === "google" ? "Google" : "Microsoft"} needs a sign-in app, created once in
-                    their console.
-                  </span>
-                  <div>
-                    <Button variant="secondary" size="sm" type="button" onClick={() => nav("signin")}>
-                      Set up {chosen.oauth === "google" ? "Google" : "Microsoft"} sign-in
-                    </Button>
-                  </div>
-                </div>
-              )}
-              {error && <p className="m-0 text-sm text-destructive">{error}</p>}
-              <div className="flex flex-wrap items-center gap-3">
-                <Button variant="ghost" type="button" onClick={onDone} disabled={!canCancel}>
-                  Cancel
-                </Button>
-                <Button type="button" className="lit" loading={busy} loadingLabel="Waiting for sign-in" disabled={!app?.configured} onClick={signin}>
-                  Sign in with {chosen.oauth === "google" ? "Google" : "Microsoft"}
-                </Button>
-                {!browserOnly && (
-                  <Button variant="link" size="sm" type="button" onClick={() => setMethod("password")}>
-                    Use an app password instead
-                  </Button>
-                )}
-              </div>
-            </div>
+            <p className="m-0 text-sm text-muted-foreground">{chosen.steps.join(" ")}</p>
           ) : (
             <>
               {custom && (
@@ -544,11 +467,6 @@ function AddAccount({ onDone, canCancel }: { onDone: () => void; canCancel: bool
                 <Button type="submit" className="lit" loading={busy} loadingLabel="Connecting" disabled={!password || (custom && (!imap || !smtp))}>
                   Connect account
                 </Button>
-                {chosen?.oauth && app?.configured && (
-                  <Button variant="link" size="sm" type="button" onClick={() => setMethod("browser")}>
-                    Sign in with {app.name} instead
-                  </Button>
-                )}
               </div>
             </>
           )}

@@ -32,20 +32,15 @@ pub struct RemoteMessage {
     pub complete: bool,
 }
 
-/// What a connector signs in with.
+/// What a connector signs in with: a password or an app password.
 #[derive(Clone)]
 pub enum Credential {
     Password(String),
-    /// An OAuth access token, used via SASL XOAUTH2.
-    Bearer(String),
 }
 
 impl std::fmt::Debug for Credential {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Credential::Password(_) => "Password(…)",
-            Credential::Bearer(_) => "Bearer(…)",
-        })
+        f.write_str("Password(…)")
     }
 }
 

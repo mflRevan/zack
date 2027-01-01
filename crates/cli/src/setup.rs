@@ -47,7 +47,7 @@ pub async fn run(engine: &Engine) -> Result<()> {
     let (imap, smtp, save_sent) = match provider {
         Some(p) if p.support == Support::Planned => {
             note(p.name, p.steps.join("\n")).map_err(io)?;
-            outro("Nothing was changed. zack will support this provider soon.").map_err(io)?;
+            outro("Nothing was changed.").map_err(io)?;
             return Ok(());
         }
         Some(p) => {
@@ -85,32 +85,6 @@ pub async fn run(engine: &Engine) -> Result<()> {
         .map_err(io)?;
     let name: String = input("Your name, as recipients see it").required(false).interact().map_err(io)?;
 
-    // Browser sign-in where the provider supports it and a sign-in app is set up.
-    let oauth = provider.and_then(|p| p.oauth).filter(|o| engine.oauth_client(o).is_ok());
-    let use_browser = match (oauth, provider.map(|p| p.auth)) {
-        (Some(_), Some(Auth::OAuth)) => true,
-        (Some(o), _) => select("How should zack sign in?")
-            .item(
-                true,
-                format!("In your browser with {}", if o == "google" { "Google" } else { "Microsoft" }),
-                "recommended, no app password",
-            )
-            .item(false, "With an app password", "")
-            .interact()
-            .map_err(io)?,
-        (None, Some(Auth::OAuth)) => {
-            let o = provider.and_then(|p| p.oauth).unwrap_or("microsoft");
-            note(
-                "Browser sign-in needs a sign-in app",
-                format!("This provider only allows browser sign-in. Set up zack's sign-in app once with\n`zack oauth setup {o}`, then run `zack setup` again."),
-            )
-            .map_err(io)?;
-            outro("Nothing was changed.").map_err(io)?;
-            return Ok(());
-        }
-        _ => false,
-    };
-
     let account = AccountConfig {
         id: id.clone(),
         email: email.clone(),
@@ -118,40 +92,27 @@ pub async fn run(engine: &Engine) -> Result<()> {
         label: None,
         tone: None,
         signature: None,
-        backend: Backend::Imap { imap, smtp, username: None, save_sent, auth: Default::default() },
+        backend: Backend::Imap { imap, smtp, username: None, save_sent },
         agent: AgentPolicy::default(),
         sync: Default::default(),
     };
-    if use_browser {
-        let o = oauth.expect("checked");
-        log::step("Your browser opens the sign-in page; come back here when it says you're signed in.").map_err(io)?;
-        let tokens = crate::browser_signin(engine, o, &email).await?;
-        let s = spinner();
-        s.start("Checking IMAP and SMTP…");
-        if let Err(e) = engine.oauth_connect(account, o, tokens).await {
-            s.error(format!("Sign-in worked, but the mail servers refused it: {}", e.message));
-            return Err(e);
-        }
-        s.stop("Signed in.");
-    } else {
-        let label = match provider.map(|p| p.auth) {
-            Some(Auth::AppPassword) => "App password",
-            _ => "Password",
-        };
-        let secret = password(label).mask('•').interact().map_err(io)?;
-        engine.save_account(account, Some(&secret))?;
-        let s = spinner();
-        s.start("Signing in to IMAP and SMTP…");
-        if let Err(e) = engine.verify(&id).await {
-            s.error(format!("Sign-in failed: {}", e.message));
-            log::warning(format!(
-            "The account is saved. Fix the password with `zack account login {id}`, or remove it with `zack account remove {id}`."
-        ))
-        .map_err(io)?;
-            return Err(e);
-        }
-        s.stop("Signed in.");
+    let label = match provider.map(|p| p.auth) {
+        Some(Auth::AppPassword) => "App password",
+        _ => "Password",
+    };
+    let secret = password(label).mask('•').interact().map_err(io)?;
+    engine.save_account(account, Some(&secret))?;
+    let s = spinner();
+    s.start("Signing in to IMAP and SMTP…");
+    if let Err(e) = engine.verify(&id).await {
+        s.error(format!("Sign-in failed: {}", e.message));
+        log::warning(format!(
+        "The account is saved. Fix the password with `zack account login {id}`, or remove it with `zack account remove {id}`."
+    ))
+    .map_err(io)?;
+        return Err(e);
     }
+    s.stop("Signed in.");
 
     if confirm("Download your mail now? (large mailboxes take a few minutes)")
         .initial_value(true)

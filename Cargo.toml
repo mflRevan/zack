@@ -23,7 +23,6 @@ zack-engine = { path = "crates/engine" }
 zack-mcp = { path = "crates/mcp" }
 zack-web = { path = "crates/web" }
 zack-cli = { path = "crates/cli" }
-zack-oauth = { path = "crates/oauth" }
 
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
@@ -47,7 +46,6 @@ directories = "6"
 rpassword = "7"
 cliclack = "0.5"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
-sha2 = "0.11"
 base64 = "0.23"
 getrandom = "0.4"
 lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }

@@ -9,7 +9,6 @@ rust-version.workspace = true
 [dependencies]
 zack-core.workspace = true
 zack-engine.workspace = true
-zack-oauth.workspace = true
 axum.workspace = true
 rust-embed.workspace = true
 mime_guess.workspace = true

@@ -21,8 +21,6 @@ pub enum Auth {
     Password,
     /// A separate app password generated in the provider's account settings.
     AppPassword,
-    /// Browser sign-in (OAuth); not available yet.
-    OAuth,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -46,9 +44,6 @@ pub struct Provider {
     pub smtp: Option<Server>,
     /// Whether zack should copy sent mail to the Sent folder (false when the server does it).
     pub save_sent: bool,
-    /// Browser sign-in (OAuth) provider id, when the servers accept it: `google`, `microsoft`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub oauth: Option<&'static str>,
     /// Where the person creates the credential or enables access.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub setup_url: Option<&'static str>,
@@ -75,28 +70,28 @@ pub const PROVIDERS: &[Provider] = &[
         imap: tls("imap.gmail.com", 993),
         smtp: tls("smtp.gmail.com", 465),
         save_sent: false,
-        oauth: Some("google"),
         setup_url: Some("https://myaccount.google.com/apppasswords"),
         steps: &[
             "Turn on 2-Step Verification for the Google account if it is off (App passwords need it).",
             "Open https://myaccount.google.com/apppasswords, create an app password named \"zack\" and copy the 16-character code.",
             "Run `zack setup` (or `zack account add`) and paste the code when asked for the password.",
         ],
-        notes: "Or sign in with Google in your browser (no app password) once a Google sign-in app is set up in zack. Google Workspace admins can disable IMAP or app passwords.",
+        notes: "Google Workspace admins can disable IMAP or app passwords.",
     },
     Provider {
         id: "microsoft",
         name: "Outlook / Microsoft 365",
         domains: &["outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.de", "hotmail.de"],
-        support: Support::Supported,
-        auth: Auth::OAuth,
-        imap: tls("outlook.office365.com", 993),
-        smtp: starttls("smtp.office365.com", 587),
+        support: Support::Planned,
+        auth: Auth::Password,
+        imap: None,
+        smtp: None,
         save_sent: false,
-        oauth: Some("microsoft"),
         setup_url: None,
-        steps: &["Sign in with Microsoft in your browser; zack never sees your password."],
-        notes: "Work and school accounts may need an administrator to allow third-party mail apps. Microsoft turned off password logins, so there is no app-password route.",
+        steps: &[
+            "Not connectable: Microsoft turned off passwords and app passwords for mail apps and only allows its own browser sign-in, which zack doesn't have.",
+        ],
+        notes: "",
     },
     Provider {
         id: "icloud",
@@ -107,7 +102,6 @@ pub const PROVIDERS: &[Provider] = &[
         imap: tls("imap.mail.me.com", 993),
         smtp: starttls("smtp.mail.me.com", 587),
         save_sent: true,
-        oauth: None,
         setup_url: Some("https://account.apple.com"),
         steps: &[
             "Sign in at https://account.apple.com, open Sign-In and Security → App-Specific Passwords, and create one named \"zack\".",
@@ -124,7 +118,6 @@ pub const PROVIDERS: &[Provider] = &[
         imap: tls("imap.fastmail.com", 993),
         smtp: tls("smtp.fastmail.com", 465),
         save_sent: true,
-        oauth: None,
         setup_url: Some("https://app.fastmail.com/settings/security/integrations"),
         steps: &[
             "In Fastmail, open Settings → Privacy & Security → Integrations and create an app password with IMAP and SMTP access.",
@@ -141,7 +134,6 @@ pub const PROVIDERS: &[Provider] = &[
         imap: tls("imap.mail.yahoo.com", 993),
         smtp: tls("smtp.mail.yahoo.com", 465),
         save_sent: true,
-        oauth: None,
         setup_url: Some("https://login.yahoo.com/account/security"),
         steps: &[
             "Open Yahoo Account Security and choose Generate app password.",
@@ -158,7 +150,6 @@ pub const PROVIDERS: &[Provider] = &[
         imap: tls("imap.gmx.net", 993),
         smtp: starttls("mail.gmx.net", 587),
         save_sent: true,
-        oauth: None,
         setup_url: None,
         steps: &[
             "In GMX webmail, open Settings → POP3 & IMAP and allow access via IMAP.",
@@ -175,7 +166,6 @@ pub const PROVIDERS: &[Provider] = &[
         imap: tls("imap.web.de", 993),
         smtp: starttls("smtp.web.de", 587),
         save_sent: true,
-        oauth: None,
         setup_url: None,
         steps: &[
             "In WEB.DE webmail, open Settings → POP3 & IMAP and allow access via IMAP.",
@@ -192,7 +182,6 @@ pub const PROVIDERS: &[Provider] = &[
         imap: tls("posteo.de", 993),
         smtp: starttls("posteo.de", 587),
         save_sent: true,
-        oauth: None,
         setup_url: None,
         steps: &["Run `zack setup` with your Posteo password."],
         notes: "",
@@ -206,7 +195,6 @@ pub const PROVIDERS: &[Provider] = &[
         imap: tls("imap.mailbox.org", 993),
         smtp: tls("smtp.mailbox.org", 465),
         save_sent: true,
-        oauth: None,
         setup_url: None,
         steps: &["Run `zack setup` with your mailbox.org password."],
         notes: "",
@@ -220,7 +208,6 @@ pub const PROVIDERS: &[Provider] = &[
         imap: tls("mail.your-server.de", 993),
         smtp: starttls("mail.your-server.de", 587),
         save_sent: true,
-        oauth: None,
         setup_url: Some("https://konsoleh.hetzner.com"),
         steps: &[
             "Use the mailbox password set in konsoleH (Mail → Mailboxes); reset it there if unknown.",
@@ -237,7 +224,6 @@ pub const PROVIDERS: &[Provider] = &[
         imap: None,
         smtp: None,
         save_sent: true,
-        oauth: None,
         setup_url: Some("https://proton.me/mail/bridge"),
         steps: &[
             "Not connectable yet: Proton needs Proton Mail Bridge, which speaks STARTTLS IMAP; support is planned.",
@@ -264,9 +250,7 @@ mod tests {
     #[test]
     fn detects_and_is_consistent() {
         assert_eq!(detect("Someone@GMAIL.com").unwrap().id, "gmail");
-        assert_eq!(detect("x@hotmail.com").unwrap().oauth, Some("microsoft"));
-        assert_eq!(detect("x@gmail.com").unwrap().oauth, Some("google"));
-        assert_eq!(detect("x@icloud.com").unwrap().oauth, None, "iCloud has no OAuth for IMAP");
+        assert_eq!(detect("x@hotmail.com").unwrap().support, Support::Planned, "no passwords there");
         assert!(detect("me@my-company.de").is_none());
         assert!(detect("x@notgmail.com").is_none());
         for p in PROVIDERS {

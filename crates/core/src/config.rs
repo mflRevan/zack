@@ -8,9 +8,6 @@ pub struct Config {
     pub accounts: Vec<AccountConfig>,
     #[serde(default)]
     pub cache: CacheConfig,
-    /// OAuth app registrations for browser sign-in, by provider (`google`, `microsoft`).
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub oauth: std::collections::BTreeMap<String, OAuthClient>,
     #[serde(default)]
     pub server: ServerConfig,
     /// Custom inboxes shown in the sidebar.
@@ -145,15 +142,6 @@ impl ServerConfig {
     }
 }
 
-/// An OAuth app registration (Google Cloud "Desktop app" client, Microsoft Entra public client).
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct OAuthClient {
-    pub client_id: String,
-    /// Google issues one even for desktop apps; it is not confidential there.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub client_secret: Option<String>,
-}
-
 /// The local store is a cache: message bodies beyond this budget are evicted (least recently
 /// used first) and fetched again when opened. Metadata and the search index are kept.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -246,9 +234,6 @@ pub enum Backend {
         /// Append sent mail to the Sent folder (disable for Gmail, which does it itself).
         #[serde(default = "yes")]
         save_sent: bool,
-        /// How zack signs in.
-        #[serde(default, skip_serializing_if = "AuthMethod::is_password")]
-        auth: AuthMethod,
     },
     /// A simulated mail server in a local file (development and benchmarks; `zack dev seed`).
     Sim {
@@ -265,33 +250,8 @@ fn is_zero(v: &u32) -> bool {
 }
 
 impl Backend {
-    /// How the account signs in; None for simulated accounts (no credentials).
-    pub fn auth(&self) -> Option<&AuthMethod> {
-        match self {
-            Backend::Imap { auth, .. } => Some(auth),
-            Backend::Sim { .. } => None,
-        }
-    }
-
     pub fn is_sim(&self) -> bool {
         matches!(self, Backend::Sim { .. })
-    }
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "method", rename_all = "snake_case")]
-pub enum AuthMethod {
-    /// A password or app password, kept in the OS keychain.
-    #[default]
-    Password,
-    /// Browser sign-in; the keychain holds the refresh token.
-    Oauth { provider: String },
-}
-
-impl AuthMethod {
-    pub fn is_password(&self) -> bool {
-        matches!(self, AuthMethod::Password)
     }
 }
 
@@ -378,5 +338,25 @@ smtp = { host = "mail.example.net", port = 587, security = "start_tls" }
         assert_eq!(imap.security, Security::Tls);
         assert_eq!(smtp.security, Security::StartTls);
         assert!(save_sent);
+    }
+
+    /// 0.1.0 and 0.1.1 could sign in through the browser; their configs must still load.
+    #[test]
+    fn browser_sign_in_entries_are_ignored() {
+        let src = r#"
+[oauth.google]
+client_id = "x"
+[[account]]
+id = "g"
+email = "me@example.net"
+[account.backend]
+kind = "imap"
+imap = { host = "mail.example.net", port = 993 }
+smtp = { host = "mail.example.net", port = 587, security = "start_tls" }
+auth = { method = "oauth", provider = "google" }
+"#;
+        let cfg: Config = toml::from_str(src).unwrap();
+        assert_eq!(cfg.accounts.len(), 1);
+        assert!(!toml::to_string(&cfg).unwrap().contains("oauth"));
     }
 }

@@ -650,7 +650,7 @@ impl Engine {
         let (web, mail) = zack_mime::unsubscribe_targets(&header);
         if one_click && let Some(url) = web.first().cloned() {
             let res = tokio::task::spawn_blocking(move || {
-                zack_oauth::http_agent(0)
+                crate::net::http_agent(0)
                     .post(&url)
                     .header("content-type", "application/x-www-form-urlencoded")
                     .send("List-Unsubscribe=One-Click")

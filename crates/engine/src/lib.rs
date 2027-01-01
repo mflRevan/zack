@@ -6,6 +6,7 @@ mod backend;
 mod changeset;
 mod compose;
 mod dev;
+mod net;
 mod paths;
 mod secrets;
 mod tools;
@@ -18,7 +19,6 @@ use std::time::Instant;
 use futures::future::BoxFuture;
 use serde::Serialize;
 use tokio::sync::broadcast;
-use zack_core::config::AuthMethod;
 use zack_core::config::{AccountConfig, Backend, Config};
 use zack_core::error::ErrorKind;
 use zack_core::model::{
@@ -148,8 +148,6 @@ pub struct Engine {
     events: broadcast::Sender<Event>,
     /// Last seen `PRAGMA data_version` (see `check_external_changes`).
     data_version: Mutex<Option<i64>>,
-    /// OAuth access tokens per account (the refresh token lives in the keychain).
-    tokens: Mutex<HashMap<String, zack_oauth::Tokens>>,
     /// Drafts being sent right now: a second request for the same draft must not send it twice.
     sending: Mutex<HashSet<i64>>,
     /// The config file's version the loaded config is from (see `cfg`).
@@ -195,7 +193,6 @@ impl Engine {
             pool: Mutex::new(HashMap::new()),
             events: broadcast::channel(256).0,
             data_version: Mutex::new(None),
-            tokens: Mutex::new(HashMap::new()),
             sending: Mutex::new(HashSet::new()),
         })
     }
@@ -302,7 +299,7 @@ impl Engine {
         self.config.read().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Use `next` from now on. Sessions and tokens of accounts that are gone or now point
+    /// Use `next` from now on. Sessions of accounts that are gone or now point
     /// somewhere else are dropped: an id can be reused for another mailbox.
     fn adopt(&self, next: Config) {
         let mut cfg = self.config.write().unwrap_or_else(|p| p.into_inner());
@@ -310,7 +307,6 @@ impl Engine {
             let same = next.accounts.iter().any(|a| a.id == old.id && a.email == old.email && a.backend == old.backend);
             if !same {
                 self.pool.lock().unwrap_or_else(|p| p.into_inner()).remove(&old.id);
-                self.tokens.lock().unwrap_or_else(|p| p.into_inner()).remove(&old.id);
             }
         }
         *cfg = next;
@@ -329,9 +325,6 @@ impl Engine {
     /// Replace an account's password after checking it works.
     pub async fn set_password(&self, id: &str, password: &str) -> Result<()> {
         let account = self.account(id)?;
-        if !Self::auth_of(&account).is_password() {
-            return Err(Error::config(format!("{id} signs in through the browser; sign in again instead")));
-        }
         self.verify_with(&account, &Credential::Password(password.to_string())).await?;
         self.pool.lock().unwrap().remove(id);
         self.secrets.set(id, password)
@@ -353,120 +346,12 @@ impl Engine {
         Ok(account)
     }
 
-    fn auth_of(account: &AccountConfig) -> &AuthMethod {
-        const NONE: AuthMethod = AuthMethod::Password;
-        account.backend.auth().unwrap_or(&NONE)
-    }
-
-    /// What the connectors sign in with: the stored password, or a fresh OAuth access token
-    /// (refreshed with the keychain's refresh token when needed; rotated tokens are saved).
+    /// What the connectors sign in with: the password in the keychain.
     async fn credential(&self, account: &AccountConfig) -> Result<Credential> {
         if account.backend.is_sim() {
             return Ok(Credential::Password(String::new()));
         }
-        let provider = match Self::auth_of(account) {
-            AuthMethod::Password => return Ok(Credential::Password(self.secrets.get(&account.id)?)),
-            AuthMethod::Oauth { provider } => provider.clone(),
-        };
-        if let Some(t) = self.tokens.lock().unwrap().get(&account.id).filter(|t| t.fresh()) {
-            return Ok(Credential::Bearer(t.access_token.clone()));
-        }
-        let refresh_token = self.secrets.get(&account.id)?;
-        let p = zack_oauth::provider(&provider)
-            .ok_or_else(|| Error::config(format!("unknown OAuth provider {provider}")))?;
-        let tokens = zack_oauth::refresh(&p, &self.oauth_client(&provider)?, &refresh_token).await.map_err(|e| {
-            if e.kind == ErrorKind::Auth {
-                Error::auth(format!("{}: sign in again ({})", account.id, e.message))
-            } else {
-                e
-            }
-        })?;
-        if let Some(rt) = tokens.refresh_token.as_deref().filter(|rt| *rt != refresh_token) {
-            self.secrets.set(&account.id, rt)?;
-        }
-        let access = tokens.access_token.clone();
-        self.tokens.lock().unwrap().insert(account.id.clone(), tokens);
-        Ok(Credential::Bearer(access))
-    }
-
-    /// The OAuth app for a provider: from config, or `ZACK_<PROVIDER>_CLIENT_ID` /
-    /// `ZACK_<PROVIDER>_CLIENT_SECRET` in the environment.
-    pub fn oauth_client(&self, provider: &str) -> Result<zack_oauth::Client> {
-        let env = |k: &str| std::env::var(format!("ZACK_{}_{k}", provider.to_ascii_uppercase())).ok();
-        if let Some(id) = env("CLIENT_ID") {
-            return Ok(zack_oauth::Client { client_id: id, client_secret: env("CLIENT_SECRET") });
-        }
-        let cfg = self.cfg();
-        let c = cfg.oauth.get(provider).filter(|c| !c.client_id.trim().is_empty()).ok_or_else(|| {
-            Error::config(format!(
-                "browser sign-in with {provider} needs a sign-in app; set one up with `zack oauth setup {provider}` or in Settings > Sign-in"
-            ))
-        })?;
-        Ok(zack_oauth::Client { client_id: c.client_id.clone(), client_secret: c.client_secret.clone() })
-    }
-
-    /// Which providers have a sign-in app configured.
-    pub fn oauth_clients(&self) -> Vec<(String, String)> {
-        ["google", "microsoft"]
-            .iter()
-            .filter_map(|p| self.oauth_client(p).ok().map(|c| (p.to_string(), c.client_id)))
-            .collect()
-    }
-
-    pub fn set_oauth_client(&self, provider: &str, client: Option<zack_core::config::OAuthClient>) -> Result<()> {
-        if zack_oauth::provider(provider).is_none() {
-            return Err(Error::config(format!("unknown OAuth provider {provider:?} (google, microsoft)")));
-        }
-        self.update_config(|cfg| {
-            match client {
-                Some(c) => cfg.oauth.insert(provider.to_string(), c),
-                None => cfg.oauth.remove(provider),
-            };
-            Ok(())
-        })
-    }
-
-    /// Start browser sign-in for an address. Open the returned URL, then finish with
-    /// [`Engine::oauth_connect`] (new account) or [`Engine::oauth_relogin`].
-    pub async fn oauth_begin(&self, provider: &str, email: &str) -> Result<zack_oauth::Pending> {
-        let p = zack_oauth::provider(provider)
-            .ok_or_else(|| Error::config(format!("unknown OAuth provider {provider}")))?;
-        zack_oauth::begin(&p, &self.oauth_client(provider)?, Some(email)).await
-    }
-
-    /// Finish connecting a new browser-sign-in account: check the token against IMAP and SMTP,
-    /// then store the account and its refresh token.
-    pub async fn oauth_connect(
-        &self,
-        mut account: AccountConfig,
-        provider: &str,
-        tokens: zack_oauth::Tokens,
-    ) -> Result<AccountConfig> {
-        if self.account(&account.id).is_ok() {
-            return Err(Error::config(format!("an account named {:?} exists", account.id)));
-        }
-        let Backend::Imap { auth, .. } = &mut account.backend else {
-            return Err(Error::config("browser sign-in needs an IMAP account"));
-        };
-        *auth = AuthMethod::Oauth { provider: provider.to_string() };
-        let refresh =
-            tokens.refresh_token.clone().ok_or_else(|| Error::auth("the provider returned no refresh token"))?;
-        self.verify_with(&account, &Credential::Bearer(tokens.access_token.clone())).await?;
-        self.save_account(account.clone(), Some(&refresh))?;
-        self.tokens.lock().unwrap().insert(account.id.clone(), tokens);
-        Ok(account)
-    }
-
-    /// Replace the tokens of an existing browser-sign-in account (after "sign in again").
-    pub async fn oauth_relogin(&self, id: &str, tokens: zack_oauth::Tokens) -> Result<()> {
-        let account = self.account(id)?;
-        let refresh =
-            tokens.refresh_token.clone().ok_or_else(|| Error::auth("the provider returned no refresh token"))?;
-        self.verify_with(&account, &Credential::Bearer(tokens.access_token.clone())).await?;
-        self.secrets.set(id, &refresh)?;
-        self.pool.lock().unwrap().remove(id);
-        self.tokens.lock().unwrap().insert(id.to_string(), tokens);
-        Ok(())
+        Ok(Credential::Password(self.secrets.get(&account.id)?))
     }
 
     /// Build an account from an address and optional overrides, using provider presets.
@@ -516,7 +401,6 @@ impl Engine {
                 smtp,
                 username: new.username,
                 save_sent: preset.is_none_or(|p| p.save_sent),
-                auth: AuthMethod::Password,
             },
             agent: Default::default(),
             sync: Default::default(),
@@ -640,7 +524,7 @@ impl Engine {
     /// Replace the web token; every remote browser has to sign in again.
     pub fn rotate_web_token(&self) -> Result<String> {
         let path = self.paths.config.with_file_name("web-token");
-        let token = zack_oauth::random_token(32)?;
+        let token = net::random_token(32)?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| Error::config(e.to_string()))?;
         }
@@ -1418,7 +1302,7 @@ impl Engine {
     pub fn save_upload(&self, name: &str, mime: &str, bytes: &[u8]) -> Result<zack_core::model::Upload> {
         let dir = self.uploads_dir();
         std::fs::create_dir_all(&dir).map_err(|e| Error::store(e.to_string()))?;
-        let id = zack_oauth::random_token(12)?;
+        let id = net::random_token(12)?;
         std::fs::write(dir.join(&id), bytes).map_err(|e| Error::store(e.to_string()))?;
         let name: String = name.chars().filter(|c| !c.is_control() && !matches!(c, '/' | '\\')).collect();
         let up = zack_core::model::Upload {

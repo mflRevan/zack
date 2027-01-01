@@ -19,7 +19,6 @@ zack-core.workspace = true
 zack-engine.workspace = true
 zack-mcp.workspace = true
 zack-web.workspace = true
-zack-oauth.workspace = true
 ureq.workspace = true
 clap.workspace = true
 tokio.workspace = true

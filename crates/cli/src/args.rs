@@ -329,9 +329,6 @@ pub enum Cmd {
     Reindex,
     /// Guided setup: connect an account step by step.
     Setup,
-    /// Browser sign-in apps (OAuth clients) for Google and Microsoft.
-    #[command(subcommand)]
-    Oauth(OauthCmd),
     /// Known providers and what connecting each one takes.
     Providers {
         /// Detect the provider for this address.
@@ -607,21 +604,6 @@ pub enum AccountCmd {
     },
 }
 
-#[derive(Subcommand)]
-pub enum OauthCmd {
-    /// Which providers have a sign-in app.
-    Status,
-    /// Register the sign-in app you created (prompts; shows the steps first).
-    Setup {
-        /// google or microsoft
-        provider: String,
-        #[arg(long)]
-        client_id: Option<String>,
-    },
-    /// Forget a provider's sign-in app.
-    Remove { provider: String },
-}
-
 #[derive(Args)]
 pub struct AddAccount {
     /// Short local name, e.g. `work`.
@@ -655,9 +637,6 @@ pub struct AddAccount {
     /// Read the password from the first line of stdin.
     #[arg(long)]
     pub password_stdin: bool,
-    /// Sign in through the browser (Google, Microsoft) instead of a password.
-    #[arg(long)]
-    pub oauth: bool,
     /// Skip the login check.
     #[arg(long)]
     pub no_verify: bool,

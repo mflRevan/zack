@@ -15,10 +15,11 @@ previews, full-text search) and keeps a size-bounded, LZ4-compressed cache of me
 Older mail is fetched when you scroll to it, bodies when you open them, and server-side search
 covers everything else. A 40k-message Gmail account indexes in under 30 seconds into ~5 MB.
 
-> Status: early. IMAP/SMTP accounts (Gmail, Outlook.com / Microsoft 365, iCloud, Fastmail, Yahoo,
-> GMX, WEB.DE, Posteo, mailbox.org, Hetzner, university Exchange servers, any IMAP host) work today,
-> with a CLI, an MCP server and a web app. Gmail and Microsoft can use browser sign-in (OAuth 2 +
-> PKCE, XOAUTH2) with your own sign-in app (`zack oauth setup google|microsoft`). Proton is planned.
+> Status: early. IMAP/SMTP accounts (Gmail, iCloud, Fastmail, Yahoo, GMX, WEB.DE, Posteo,
+> mailbox.org, Hetzner, university Exchange servers, any IMAP host) work today, with a CLI, an MCP
+> server and a web app. You connect with an app password (or the mailbox password, where the
+> provider allows it). Microsoft (Outlook.com, Microsoft 365) only allows its own browser sign-in,
+> which zack doesn't have yet; Proton is planned.
 
 ## Why
 
@@ -185,7 +186,7 @@ crates/
   mcp      MCP server (rmcp)
   web      HTTP API, live events (SSE), embedded frontend (axum)
   cli      the `zack` binary
-web/       React 19 + zon/ui frontend (Vite 8 / Rolldown, TypeScript 7)
+web/       React 19 + zon/ui frontend (Vite 8 / Rolldown, TypeScript 7); web/site is the website
 skills/    the agent skill shipped inside the binary
 ```
 

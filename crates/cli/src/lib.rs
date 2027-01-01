@@ -178,7 +178,6 @@ fn agent_may(cmd: &Cmd) -> Result<()> {
             AccountCmd::Policy { read, modify, send, .. } => read.or(*modify).or(*send).is_none(),
             _ => false,
         },
-        Cmd::Oauth(c) => matches!(c, args::OauthCmd::Status),
         Cmd::Remote(c) => matches!(c, args::RemoteCmd::Status),
         Cmd::Cache { clear, budget } => !clear && budget.is_none(),
         Cmd::Setup | Cmd::Serve(_) => false,
@@ -361,7 +360,6 @@ async fn dispatch_inner(cmd: Cmd, engine: &Arc<Engine>, out: &Out) -> Result<()>
         Cmd::Service(_) | Cmd::BeforeUninstall => unreachable!("handled before opening the engine"),
         Cmd::Setup => setup::run(engine).await,
         Cmd::Dev(c) => dev(engine, c, out).await,
-        Cmd::Oauth(c) => oauth_cmd(engine, c, out),
         Cmd::Providers { .. } | Cmd::Skill { .. } => unreachable!("handled before opening the engine"),
         Cmd::Reindex => {
             let n = engine.reindex(|done, total| {
@@ -439,88 +437,6 @@ fn save_path(to: Option<std::path::PathBuf>, name: &str) -> std::path::PathBuf {
         Some(p) if p.is_dir() => p.join(name),
         Some(p) => p,
         None => name.into(),
-    }
-}
-
-/// The OAuth provider for an address (or an explicit preset), if its servers accept OAuth.
-fn oauth_provider_for(email: &str, preset: Option<&str>) -> Result<String> {
-    let p = match preset {
-        Some(id) => zack_core::providers::by_id(id),
-        None => zack_core::providers::detect(email),
-    };
-    p.and_then(|p| p.oauth).map(str::to_string).ok_or_else(|| {
-        Error::config("browser sign-in works with Gmail and Microsoft (Outlook.com, Microsoft 365); use a password for this provider")
-    })
-}
-
-/// Open the provider's sign-in page and wait for the redirect.
-pub(crate) async fn browser_signin(engine: &Engine, provider: &str, email: &str) -> Result<zack_oauth::Tokens> {
-    let pending = engine.oauth_begin(provider, email).await?;
-    eprintln!("Opening your browser to sign in as {email}. If it doesn't open, visit:\n{}\n", pending.url);
-    open_browser(&pending.url);
-    pending.finish(std::time::Duration::from_secs(300)).await
-}
-
-fn oauth_cmd(engine: &Engine, cmd: args::OauthCmd, out: &Out) -> Result<()> {
-    match cmd {
-        args::OauthCmd::Status => {
-            let list: Vec<_> = ["google", "microsoft"]
-                .iter()
-                .map(|p| {
-                    let client = engine.oauth_client(p).ok().map(|c| c.client_id);
-                    serde_json::json!({ "provider": p, "configured": client.is_some(), "client_id": client })
-                })
-                .collect();
-            out.print(&list, |l| {
-                for x in l {
-                    println!(
-                        "{:<10} {}",
-                        x["provider"].as_str().unwrap_or(""),
-                        x["client_id"].as_str().unwrap_or("not set up: zack oauth setup <provider>")
-                    );
-                }
-            })
-        }
-        args::OauthCmd::Setup { provider, client_id } => {
-            let p =
-                zack_oauth::provider(&provider).ok_or_else(|| Error::config("provider must be google or microsoft"))?;
-            if !out.is_json() {
-                eprintln!("Create a sign-in app for zack at {} ({}), once:\n", p.name, p.console_url);
-                for (i, s) in p.setup.iter().enumerate() {
-                    eprintln!("  {}. {s}", i + 1);
-                }
-                eprintln!();
-            }
-            let client_id = match client_id {
-                Some(c) => c,
-                None => {
-                    eprint!("Client ID: ");
-                    let mut s = String::new();
-                    std::io::stdin().read_line(&mut s).map_err(|e| Error::other(e.to_string()))?;
-                    s.trim().to_string()
-                }
-            };
-            if client_id.is_empty() {
-                return Err(Error::config("no client ID given"));
-            }
-            let secret = if provider == "google" {
-                let s = rpassword::prompt_password("Client secret: ").map_err(|e| Error::other(e.to_string()))?;
-                Some(s.trim().to_string()).filter(|s| !s.is_empty())
-            } else {
-                None
-            };
-            engine.set_oauth_client(
-                &provider,
-                Some(zack_core::config::OAuthClient { client_id, client_secret: secret }),
-            )?;
-            out.print(&serde_json::json!({ "provider": provider, "configured": true }), |_| {
-                println!("{} sign-in is set up. Add an account with `zack setup` or `zack account add <id> --email <addr> --oauth`.", p.name)
-            })
-        }
-        args::OauthCmd::Remove { provider } => {
-            engine.set_oauth_client(&provider, None)?;
-            out.ok()
-        }
     }
 }
 
@@ -653,14 +569,6 @@ async fn account(engine: &Engine, cmd: AccountCmd, out: &Out) -> Result<()> {
                 }
             }
             account.agent = AgentPolicy { send: a.agent_send, ..AgentPolicy::default() };
-            if a.oauth {
-                let provider = oauth_provider_for(&a.email, a.provider.as_deref())?;
-                let tokens = browser_signin(engine, &provider, &a.email).await?;
-                engine.oauth_connect(account, &provider, tokens).await?;
-                return out.print(&engine.account(&a.id)?, |acc| {
-                    println!("added {} <{}> (browser sign-in)", acc.id, acc.email)
-                });
-            }
             let pw = read_secret(&a.id, a.password_stdin)?;
             if a.no_verify {
                 engine.save_account(account, Some(&pw))?;
@@ -670,12 +578,7 @@ async fn account(engine: &Engine, cmd: AccountCmd, out: &Out) -> Result<()> {
             out.print(&engine.account(&a.id)?, |acc| println!("added {} <{}>", acc.id, acc.email))
         }
         AccountCmd::Login { id, password_stdin } => {
-            let acc = engine.account(&id)?;
-            if let Some(zack_core::config::AuthMethod::Oauth { provider }) = acc.backend.auth() {
-                let tokens = browser_signin(engine, provider, &acc.email).await?;
-                engine.oauth_relogin(&id, tokens).await?;
-                return out.ok();
-            }
+            engine.account(&id)?;
             let pw = read_secret(&id, password_stdin)?;
             engine.set_password(&id, &pw).await?;
             out.ok()

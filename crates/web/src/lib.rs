@@ -54,8 +54,6 @@ pub(crate) struct AppState {
     /// Open event streams; background sync only runs while this is > 0.
     pub watchers: Arc<AtomicUsize>,
     pub wake: Arc<tokio::sync::Notify>,
-    /// Browser sign-ins in progress or finished, by flow id.
-    pub flows: Arc<std::sync::Mutex<std::collections::HashMap<String, api::Flow>>>,
     pub cli: Option<CliHandler>,
     pub updater: Option<Arc<dyn update::Updater>>,
     /// Asks this server to stop (another zack of the same profile takes over).
@@ -87,7 +85,6 @@ pub async fn serve(
         hosting: Default::default(),
         watchers: Arc::new(AtomicUsize::new(0)),
         wake: Arc::new(tokio::sync::Notify::new()),
-        flows: Default::default(),
         cli: opts.cli.clone(),
         updater: opts.updater.clone(),
         stop: Default::default(),

@@ -6145,7 +6145,6 @@ dependencies = [
  "zack-core",
  "zack-engine",
  "zack-mcp",
- "zack-oauth",
  "zack-web",
 ]
 
@@ -6164,21 +6163,23 @@ dependencies = [
 name = "zack-engine"
 version = "0.1.1"
 dependencies = [
+ "base64 0.23.1",
  "directories",
  "futures",
+ "getrandom 0.4.4",
  "keyring",
  "lettre",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "toml",
  "tracing",
  "ureq",
  "zack-core",
  "zack-imap",
  "zack-mime",
- "zack-oauth",
  "zack-sim",
  "zack-smtp",
  "zack-store",
@@ -6218,21 +6219,6 @@ name = "zack-mime"
 version = "0.1.1"
 dependencies = [
  "mail-parser",
- "zack-core",
-]
-
-[[package]]
-name = "zack-oauth"
-version = "0.1.1"
-dependencies = [
- "base64 0.23.1",
- "getrandom 0.4.4",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tokio-rustls",
- "ureq",
  "zack-core",
 ]
 
@@ -6284,7 +6270,6 @@ dependencies = [
  "tracing",
  "zack-core",
  "zack-engine",
- "zack-oauth",
 ]
 
 [[package]]

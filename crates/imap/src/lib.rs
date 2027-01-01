@@ -65,20 +65,6 @@ enum Fetch {
 /// Messages larger than this (usually attachments) are never prefetched.
 const PREFETCH_MAX_BYTES: u32 = 256 * 1024;
 
-/// SASL XOAUTH2 (Google, Microsoft): one initial response; on failure the server sends an error
-/// challenge, which is answered with an empty line so it reports NO.
-struct XOAuth2 {
-    response: String,
-    sent: bool,
-}
-
-impl async_imap::Authenticator for XOAuth2 {
-    type Response = String;
-    fn process(&mut self, _challenge: &[u8]) -> String {
-        if std::mem::replace(&mut self.sent, true) { String::new() } else { self.response.clone() }
-    }
-}
-
 fn ie(e: async_imap::error::Error) -> Error {
     use async_imap::error::Error as E;
     match e {
@@ -136,16 +122,8 @@ impl ImapSource {
             async_imap::error::Error::No(m) => Error::auth(format!("login rejected: {m}")),
             e => ie(e),
         };
-        let session = match credential {
-            Credential::Password(pw) => client.login(username, pw).await.map_err(|(e, _)| rejected(e))?,
-            Credential::Bearer(token) => client
-                .authenticate(
-                    "XOAUTH2",
-                    XOAuth2 { response: format!("user={username}\x01auth=Bearer {token}\x01\x01"), sent: false },
-                )
-                .await
-                .map_err(|(e, _)| rejected(e))?,
-        };
+        let Credential::Password(pw) = credential;
+        let session = client.login(username, pw).await.map_err(|(e, _)| rejected(e))?;
         Ok(Self { session, gmail: None, exchange })
     }
 

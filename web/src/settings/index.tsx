@@ -1,13 +1,11 @@
 import { Dialog, DialogContent, DialogTitle, Sidebar, SidebarGroup, SidebarItem } from "@zonsh/ui";
-import { BanIcon, BotIcon, DatabaseIcon, GlobeIcon, InfoIcon, KeyIcon, KeyboardIcon, MailIcon, PaletteIcon } from "../icons";
+import { BanIcon, BotIcon, DatabaseIcon, GlobeIcon, InfoIcon, KeyboardIcon, MailIcon, PaletteIcon } from "../icons";
 import { useSession } from "../state";
 import { About } from "./about";
 import { Accounts } from "./accounts";
 import { Agents } from "./agents";
 import { Appearance } from "./appearance";
 import { Keyboard } from "./keyboard";
-import { SettingsNav } from "./nav";
-import { Signin } from "./signin";
 import { Remote } from "./remote";
 import { Senders } from "./senders";
 import { Storage } from "./storage";
@@ -15,7 +13,6 @@ import { Storage } from "./storage";
 export const sections = [
   { id: "appearance", label: "Appearance", icon: PaletteIcon, Body: Appearance },
   { id: "accounts", label: "Accounts", icon: MailIcon, Body: Accounts },
-  { id: "signin", label: "Sign-in", icon: KeyIcon, Body: Signin },
   { id: "agents", label: "Agents", icon: BotIcon, Body: Agents },
   { id: "senders", label: "Senders", icon: BanIcon, Body: Senders },
   { id: "storage", label: "Storage", icon: DatabaseIcon, Body: Storage },
@@ -84,9 +81,7 @@ export default function Settings({
             </div>
           </aside>
           <section className="min-h-0 overflow-y-auto px-6 py-6 md:px-10 md:py-8" aria-label={current.label}>
-            <SettingsNav.Provider value={(s) => onSection(s as SectionId)}>
-              <Body />
-            </SettingsNav.Provider>
+            <Body />
           </section>
         </div>
       </DialogContent>

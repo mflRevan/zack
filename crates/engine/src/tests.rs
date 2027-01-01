@@ -16,7 +16,6 @@ fn account(id: &str) -> AccountConfig {
             smtp: Endpoint { host: "127.0.0.1".into(), port: 1, security: Security::StartTls },
             username: None,
             save_sent: true,
-            auth: Default::default(),
         },
         agent: AgentPolicy::default(),
         sync: Default::default(),

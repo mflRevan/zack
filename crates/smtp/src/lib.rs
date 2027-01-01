@@ -1,7 +1,7 @@
 //! SMTP transport: implements [`MailTransport`] with lettre (implicit TLS or STARTTLS).
 
 use lettre::address::Envelope;
-use lettre::transport::smtp::authentication::{Credentials, Mechanism};
+use lettre::transport::smtp::authentication::Credentials;
 use lettre::{Address, AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 use zack_core::config::{Endpoint, Security};
 use zack_core::source::{Credential, MailTransport};
@@ -18,14 +18,12 @@ impl SmtpTransport {
             Security::StartTls => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&ep.host),
         }
         .map_err(|e| Error::config(format!("smtp {}: {e}", ep.host)))?;
-        let builder = builder.port(ep.port).timeout(Some(std::time::Duration::from_secs(30)));
-        let builder = match credential {
-            Credential::Password(pw) => builder.credentials(Credentials::new(username.to_string(), pw.clone())),
-            Credential::Bearer(token) => builder
-                .credentials(Credentials::new(username.to_string(), token.clone()))
-                .authentication(vec![Mechanism::Xoauth2]),
-        };
-        let inner = builder.build();
+        let Credential::Password(pw) = credential;
+        let inner = builder
+            .port(ep.port)
+            .timeout(Some(std::time::Duration::from_secs(30)))
+            .credentials(Credentials::new(username.to_string(), pw.clone()))
+            .build();
         Ok(Self { inner })
     }
 
